@@ -39,8 +39,9 @@ internal static class DataBootstrapperChecks
             return await new Utf8CsvFileSource().ReadTextAsync(name, token);
         });
         string ResolvePath(string relative) => Path.Combine(AppContext.BaseDirectory, Path.GetFileName(relative));
+        // Check.으로 시작하는 json은 SDK가 만드는 빌드 산출물이므로 데이터 파일로 세지 않습니다.
         int expectedFiles = Directory.GetFiles(AppContext.BaseDirectory, "*.csv").Length
-            + Directory.GetFiles(AppContext.BaseDirectory, "*.json").Count(path => !path.EndsWith(".deps.json") && !path.EndsWith(".runtimeconfig.json"));
+            + Directory.GetFiles(AppContext.BaseDirectory, "*.json").Count(path => !Path.GetFileName(path).StartsWith("Check.", StringComparison.Ordinal));
         var bootstrapper = new DataBootstrapper(source, ResolvePath);
         int notifications = 0;
         IReadOnlyDataCatalog notified = null;
