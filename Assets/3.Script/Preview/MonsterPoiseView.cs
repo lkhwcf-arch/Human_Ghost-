@@ -11,18 +11,24 @@ namespace HumanGhost.Gameplay.Preview
         private Transform _root;
         // [정수화 미적용 이유] 체세 막대 Transform 폭 표시값입니다.
         private float _width;
+        // 기존 계약: 몸 순서 +20(배경)·+21(채움).
         public void Connect(MonsterRuntime monster, SpriteRenderer body, Sprite rectangle)
+            => Connect(monster, body, rectangle, body != null ? body.sortingOrder + 20 : 0);
+        // sortingOrder: 막대 배경 순서(채움은 +1). 맵 그림과의 앞뒤는 조립자가 맵을 보고 정합니다.
+        public void Connect(MonsterRuntime monster, SpriteRenderer body, Sprite rectangle, int sortingOrder)
         {
             if (_root != null) throw new System.InvalidOperationException("적 막대가 이미 연결됐습니다.");
             if (monster == null || monster.Actor == null || body == null || rectangle == null)
                 throw new System.ArgumentException("적 막대의 대상·몸체·단색 사각형을 연결해 주세요.");
+            if (sortingOrder < short.MinValue || sortingOrder >= short.MaxValue)
+                throw new System.ArgumentOutOfRangeException(nameof(sortingOrder), "적 막대 순서(채움 +1 포함)가 정렬 순서 범위를 넘습니다.");
             _monster = monster; _body = body; _width = monster.ToWorld(IntegerPosition.UnitsPerTile) * .9f;
             _root = new GameObject("MonsterVitals").transform;
             _root.gameObject.SetActive(false); _root.SetParent(transform, false);
-            _healthBack = Make("HealthBack", rectangle, new Color(.05f,.02f,.02f,.95f), body.sortingOrder + 20);
-            _healthFill = Make("Health", rectangle, new Color(.9f,.08f,.08f,1f), body.sortingOrder + 21);
-            _poiseBack = Make("PoiseBack", rectangle, new Color(.05f,.05f,.05f,.95f), body.sortingOrder + 20);
-            _poiseFill = Make("Poise", rectangle, Color.white, body.sortingOrder + 21);
+            _healthBack = Make("HealthBack", rectangle, new Color(.05f,.02f,.02f,.95f), sortingOrder);
+            _healthFill = Make("Health", rectangle, new Color(.9f,.08f,.08f,1f), sortingOrder + 1);
+            _poiseBack = Make("PoiseBack", rectangle, new Color(.05f,.05f,.05f,.95f), sortingOrder);
+            _poiseFill = Make("Poise", rectangle, Color.white, sortingOrder + 1);
         }
         private SpriteRenderer Make(string name, Sprite sprite, Color color, int order)
         {
