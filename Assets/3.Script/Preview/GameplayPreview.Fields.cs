@@ -20,6 +20,8 @@ namespace HumanGhost.Gameplay.Preview
         [SerializeField, Range(0, _fieldContactHeightUnits - 1)] private int _fieldFireTopInsetUnits = 5;
         // 빙판 그림을 바닥 판정선보다 내려 그리는 깊이(tile_x100)입니다. 지면 그림 윗면이 판정선보다 약 0.05칸 낮아 그대로 두면 떠 보입니다. 표시만 바꾸고 접촉 영역은 그대로입니다.
         private const int _fieldIceSinkUnits = 10;
+        // 잔불 그림의 세로 배율(분모 10000)입니다. 폭은 영역에 맞추고 바닥을 고정한 채 위로만 늘립니다. 10000 = 원본 비율(기존 외형). 표시만 바꾸고 접촉 영역은 그대로입니다.
+        [SerializeField, Min(1), InspectorName("잔불 그림 세로 배율 (분모 10000)")] private int _fieldFireHeightRate = 10000;
 
         private void ConnectFields(IReadOnlyDataCatalog data)
         {
@@ -92,12 +94,13 @@ namespace HumanGhost.Gameplay.Preview
                     AddFieldSprite(view.transform, "Right", right, area.Bounds.max.x - rightWidth, iceBottom, rightWidth, sortingOrder + 1, false);
                 }
                 else AddFieldSprite(view.transform, "Debris", _content.FieldFire, area.Bounds.min.x,
-                    area.Bounds.min.y, area.Bounds.size.x, sortingOrder, false);
+                    area.Bounds.min.y, area.Bounds.size.x, sortingOrder, false, _fieldFireHeightRate);
                 view.SetActive(true);
             }
             _fieldRoot.SetActive(true);
         }
-        private void AddFieldSprite(Transform parent, string name, Sprite sprite, float x, float y, float width, int order, bool tiled)
+        private void AddFieldSprite(Transform parent, string name, Sprite sprite, float x, float y, float width, int order, bool tiled,
+            int heightRate = 10000)
         {
             if (sprite == null) throw new InvalidOperationException("필드 그림을 연결하세요: " + name);
             var child = new GameObject(name); child.SetActive(false); child.transform.SetParent(parent, false);
@@ -114,10 +117,12 @@ namespace HumanGhost.Gameplay.Preview
             else
             {
                 float scale = width / sprite.bounds.size.x;
-                height = sprite.bounds.size.y * scale;
-                child.transform.localScale = Vector3.one * scale;
+                // Unity 경계: 정수 배율(분모 10000)은 Transform 크기에 넣는 순간에만 실수로 바꿉니다.
+                float scaleY = scale * heightRate / 10000f;
+                height = sprite.bounds.size.y * scaleY;
+                child.transform.localScale = new Vector3(scale, scaleY, 1f);
                 child.transform.position = new Vector3(x + width / 2f - sprite.bounds.center.x * scale,
-                    y + height / 2f - sprite.bounds.center.y * scale, 0f);
+                    y + height / 2f - sprite.bounds.center.y * scaleY, 0f);
             }
             child.SetActive(true);
         }

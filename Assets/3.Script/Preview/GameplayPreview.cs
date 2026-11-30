@@ -218,12 +218,6 @@ namespace HumanGhost.Gameplay.Preview
                     _monsterDrivers[i] = new PreviewMonsterDriver(monster, _player, _playerBody, _attackWindow,
                         _firstMonsterTargetId + i, _playerTargetId, _worldUnitsPerTile, ApplyMonsterHitEffects, CanStartMonsterAttack);
                     _monsterDrivers[i].UseLedgeProtection(() => _motion?.ProtectedLedge);
-                    var poiseView = monster.GetComponent<MonsterPoiseView>();
-                    if (poiseView == null)
-                    {
-                        poiseView = monster.gameObject.AddComponent<MonsterPoiseView>();
-                        poiseView.Connect(monster, monster.GetComponentInChildren<SpriteRenderer>(true), _playerBody.sprite);
-                    }
                 }
                 _bossDriver?.Dispose();
                 _bossDriver = !_bossActive || _boss.Combat == null ? null : new PreviewBossDriver(_boss, _player, _bossBody, _playerBody,
@@ -293,6 +287,8 @@ namespace HumanGhost.Gameplay.Preview
                 _stage?.Activate();
                 SettleArrival();
                 ApplyWalkableSpans();
+                // 필드 그림·월드 안내까지 MapRoot에 붙은 뒤 막대 순서를 정합니다(같은 호출 안이라 첫 프레임 전입니다).
+                ConnectMonsterVitals();
                 ConnectSaves();
                 _stageNamePending = _textbox != null;
             }
@@ -386,6 +382,55 @@ namespace HumanGhost.Gameplay.Preview
             var cleanup = new SubscriptionScope();
             foreach (PreviewMonsterDriver driver in drivers) if (driver != null) cleanup.Add(driver.Dispose);
             cleanup.Dispose();
+        }
+
+        private void ConnectMonsterVitals()
+        {
+            if (_monsters.Length == 0) return;
+            int vitalsOrder = PrepareMonsterVitalsOrder();
+            foreach (MonsterRuntime monster in _monsters)
+            {
+                if (monster.GetComponent<MonsterPoiseView>() != null) continue;
+                monster.gameObject.AddComponent<MonsterPoiseView>()
+                    .Connect(monster, monster.GetComponentInChildren<SpriteRenderer>(true), _playerBody.sprite, vitalsOrder);
+            }
+        }
+
+        // 적 체력·체세 막대의 공통 그리기 순서를 맵 조립 끝(필드 그림·월드 안내 포함)에 한 번 정합니다(맵·스폰 플랫폼은 MapRoot 아래, 몬스터는 밖).
+        // 막대 = max(실루엣 아닌 맵 그림 최대 + 1, 몸 최대 + 20), 채움 = 막대 + 1. 맵 그림 순서는 바꾸지 않습니다.
+        // 앞 가림 실루엣(이름이 Foreground로 시작하는 오브젝트 아래, PreviewParallax 기본 FRONT와 같은 이름 규칙)이 채움 이하이면
+        // 이 맵 인스턴스의 실루엣 그림만 같은 만큼 올려 채움보다 위에 둡니다(실루엣끼리 상대 순서 보존, 원본 프리팹 불변).
+        private int PrepareMonsterVitalsOrder()
+        {
+            int order = short.MinValue;
+            foreach (MonsterRuntime monster in _monsters)
+            {
+                SpriteRenderer body = monster != null ? monster.GetComponentInChildren<SpriteRenderer>(true) : null;
+                if (body != null) order = Math.Max(order, body.sortingOrder + 20);
+            }
+            // 막대가 없는 맵(몬스터 0)은 실루엣 순서도 건드리지 않습니다.
+            if (_stage == null || _monsters.Length == 0) return order;
+            Transform map = _stage.MapRoot;
+            var foreground = new List<Renderer>();
+            int foregroundMin = int.MaxValue, foregroundMax = int.MinValue;
+            foreach (Renderer renderer in map.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.sortingLayerID != _playerBody.sortingLayerID) continue;
+                bool isForeground = false;
+                for (Transform node = renderer.transform; node != map && !isForeground; node = node.parent)
+                    isForeground = node.name.StartsWith("Foreground", StringComparison.Ordinal);
+                if (!isForeground) { order = Math.Max(order, renderer.sortingOrder + 1); continue; }
+                foreground.Add(renderer);
+                foregroundMin = Math.Min(foregroundMin, renderer.sortingOrder);
+                foregroundMax = Math.Max(foregroundMax, renderer.sortingOrder);
+            }
+            if (order >= short.MaxValue)
+                throw new InvalidOperationException($"스테이지 {_stageId}: 적 막대 순서 {order}(채움 +1)가 정렬 순서 범위를 넘습니다.");
+            int shift = foreground.Count == 0 ? 0 : Math.Max(0, order + 2 - foregroundMin);
+            if (shift > 0 && foregroundMax + shift > short.MaxValue)
+                throw new InvalidOperationException($"스테이지 {_stageId}: 앞 가림 실루엣을 막대 위로 올릴 순서 범위가 부족합니다({foregroundMax}+{shift}).");
+            foreach (Renderer renderer in foreground) renderer.sortingOrder += shift;
+            return order;
         }
 
         private void OnPlayerAttackWindowChanged(bool active)
