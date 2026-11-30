@@ -13,6 +13,23 @@ using Newtonsoft.Json.Linq;
 
 internal static class DataBootstrapperChecks
 {
+    // 로드 파일 검사 실패 때만 출력합니다: 기대(출력 폴더의 csv·json)와 실제 로드 목록의 수·첫 파일·차이·중복.
+    private static string DescribeLoadedFiles(List<string> files, int expectedFiles)
+    {
+        string[] expected = Directory.GetFiles(AppContext.BaseDirectory, "*.csv")
+            .Concat(Directory.GetFiles(AppContext.BaseDirectory, "*.json").Where(path => !path.EndsWith(".deps.json") && !path.EndsWith(".runtimeconfig.json")))
+            .Select(path => Path.GetFileName(path)).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        string[] loaded = files.Select(path => Path.GetFileName(path)).ToArray();
+        string Join(IEnumerable<string> names) { string joined = string.Join(", ", names); return joined.Length == 0 ? "(없음)" : joined; }
+        return "[DataBootstrapperChecks] 로드 파일 불일치\n" +
+            $"  출력 폴더: {AppContext.BaseDirectory}\n" +
+            $"  기대 {expectedFiles}개 / 실제 로드 {files.Count}개, 첫 로드: {(files.Count > 0 ? files[0] : "(없음)")}\n" +
+            $"  로드 안 됨(폴더에만 있음): {Join(expected.Except(loaded, StringComparer.Ordinal))}\n" +
+            $"  폴더에 없음(로드만 됨): {Join(loaded.Except(expected, StringComparer.Ordinal))}\n" +
+            $"  중복 로드: {Join(loaded.GroupBy(name => name, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key + "×" + group.Count()))}\n" +
+            $"  로드 순서: {Join(files)}";
+    }
+
     public static async Task RunAsync(Action<bool> check)
     {
         var files = new List<string>();
@@ -42,7 +59,9 @@ internal static class DataBootstrapperChecks
         check(dataPublishedBeforeNotification);
         check(reentrantCallSharesTask);
         check(notifications == 1 && ReferenceEquals(result, notified) && ReferenceEquals(result, bootstrapper.Data));
-        check(files.Count == expectedFiles && Path.GetFileName(files[0]) == "UnitStat.csv");
+        bool loadedAll = files.Count == expectedFiles && files.Count > 0 && Path.GetFileName(files[0]) == "UnitStat.csv";
+        if (!loadedAll) Console.Error.WriteLine(DescribeLoadedFiles(files, expectedFiles));
+        check(loadedAll);
         int firstJson = files.FindIndex(path => path.EndsWith(".json"));
         check(firstJson >= 0 && files.Take(firstJson).All(path => path.EndsWith(".csv")) && files.Skip(firstJson).All(path => path.EndsWith(".json")));
         // 새 사운드 표가 빈 상태여도 자동 계획에 등록되고 배포 원본과 같은 내용으로 로딩돼야 합니다.
