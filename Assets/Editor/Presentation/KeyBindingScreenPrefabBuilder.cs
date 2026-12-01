@@ -43,7 +43,7 @@ namespace HumanGhost.EditorTools
                 frame.SetParent(root.transform, false);
                 frame.sizeDelta = new Vector2(2048, 1152);
                 Transform f = frame;
-                // 원본 종이는 시안보다 어두워 원본을 보존한 채 종이 모양(Mask) 안에만 크림색 얕은 Wash를 덮습니다. 모서리·글자는 그 위 형제입니다.
+                // 원본 종이는 시안보다 어두워 원본을 보존한 채 종이 모양(Mask) 안에만 크림색 얕은 Wash를 덮습니다. 모서리는 종이 그림(01)에 포함되어 있고 글자는 그 위 형제입니다.
                 Image paper = AddImage("Paper", f, Ui("01_paper_panel_reconstructed"));
                 Place(paper.rectTransform, 1023.5f, 555.5f, 1895, 1009);
                 paper.gameObject.AddComponent<Mask>().showMaskGraphic = true;
@@ -51,10 +51,6 @@ namespace HumanGhost.EditorTools
                 Stretch(wash.rectTransform);
                 wash.color = new Color(1f, .96f, .86f, .38f);
                 wash.raycastTarget = false;
-                Corner(f, "02_corner_TL", 76, 51, new Vector2(0, 1));
-                Corner(f, "03_corner_TR", 1971, 51, new Vector2(1, 1));
-                Corner(f, "04_corner_BL", 76, 1060, new Vector2(0, 0));
-                Corner(f, "05_corner_BR", 1971, 1060, new Vector2(1, 0));
                 Text breadcrumb = AddText("Breadcrumb", f, font, 26, TextAnchor.MiddleLeft, _headerInk, 520, 140, 500, 40);
                 Text title = AddText("Title", f, font, 56, TextAnchor.MiddleCenter, _ink, 1024, 150, 900, 80);
                 Text status = AddText("Status", f, font, 28, TextAnchor.MiddleCenter, _headerInk, 1700, 140, 400, 40);
@@ -271,15 +267,6 @@ namespace HumanGhost.EditorTools
             pin.raycastTarget = false;
             band.gameObject.SetActive(false);
             return band.gameObject;
-        }
-
-        private static void Corner(Transform parent, string sprite, float x, float y, Vector2 pivot)
-        {
-            Image image = AddImage(sprite, parent, Ui(sprite));
-            image.SetNativeSize();
-            image.raycastTarget = false;
-            image.rectTransform.pivot = pivot;
-            image.rectTransform.anchoredPosition = new Vector2(x - 1024, 576 - y);
         }
 
         private static Sprite Ui(string name) => Full(_uiFolder + name + ".png");
