@@ -17,8 +17,8 @@ namespace HumanGhost.Gameplay.Adapters
         {
             _actor = actor ?? throw new ArgumentNullException(nameof(actor));
             _isBlocked = isBlocked ?? throw new ArgumentNullException(nameof(isBlocked));
-            _action = new InputAction("Parry", InputActionType.Button, KeyboardControls.KeyboardBinding("Parry", KeyboardControls.Layout));
-            _action.AddBinding("<Keyboard>/leftShift");
+            // 0번은 사용자 키, 1번은 게임패드입니다. 스컬 배치의 Left Shift 보조 키는 2026-12-01에 없앴습니다.
+            _action = new InputAction("Parry", InputActionType.Button, KeyboardControls.KeyboardBinding("Parry"));
             _action.AddBinding("<Gamepad>/leftTrigger");
             ApplyKeyboardLayout();
         }
@@ -46,8 +46,7 @@ namespace HumanGhost.Gameplay.Adapters
         }
         private void ApplyKeyboardLayout()
         {
-            _action.ApplyBindingOverride(0, KeyboardControls.KeyboardBinding("Parry", KeyboardControls.Layout));
-            _action.ApplyBindingOverride(1, KeyboardControls.Layout == KeyboardLayout.Skul ? "<Keyboard>/leftShift" : "");
+            _action.ApplyBindingOverride(0, KeyboardControls.KeyboardBinding("Parry"));
         }
         private void OnParry(InputAction.CallbackContext context)
         {

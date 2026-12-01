@@ -55,11 +55,7 @@ namespace HumanGhost.Gameplay
             if (Row == SettingsRow.Music) Current.SetMusic(Current.Music + direction);
             else if (Row == SettingsRow.Effects) Current.SetEffects(Current.Effects + direction);
             else if (Row == SettingsRow.CameraShake) Current.SetCameraShake(!Current.CameraShake);
-            else if (Row == SettingsRow.KeyboardLayout)
-            {
-                int layout = ((int)Current.KeyboardLayout + Math.Sign(direction) + 3) % 3;
-                Current.SetKeyboardLayout((KeyboardLayout)layout);
-            }
+            // 키보드 행은 프리셋을 바꾸지 않습니다. 화면이 키 설정 화면을 엽니다(2026-12-01).
             else if (Row == SettingsRow.Language) Current.SetLanguage(Current.Language == LanguageCode.Korean ? LanguageCode.English : LanguageCode.Korean);
             else if (Row == SettingsRow.WindowMode) Current.SetWindowMode(Current.WindowMode == WindowMode.Fullscreen ? WindowMode.Windowed : WindowMode.Fullscreen);
             Changed?.Invoke();

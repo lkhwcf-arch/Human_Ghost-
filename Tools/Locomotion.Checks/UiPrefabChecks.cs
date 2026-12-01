@@ -13,6 +13,9 @@ internal static class UiPrefabChecks
         check(root.Contains("m_LocalScale: {x: 1, y: 1, z: 1}"));
         check(root.Contains("m_AnchorMin: {x: 0, y: 0}") && root.Contains("m_AnchorMax: {x: 1, y: 1}"));
         check(settings.Contains("m_OverrideSorting: 1"));
+        // 키 설정 화면(2026-12-01)은 타이틀·일시정지가 공유하는 설정 프리팹에 직렬화 참조로 연결합니다.
+        Match keyBindingsGuid = Regex.Match(Read("Assets/2.Model/Prefabs/UI/KeyBindingScreen.prefab.meta"), @"(?m)^guid: ([a-f0-9]{32})\r?$");
+        check(keyBindingsGuid.Success && Regex.IsMatch(settings, @"_keyBindingsPrefab: \{fileID: -?\d+, guid: " + keyBindingsGuid.Groups[1].Value + ", type: 3\\}"));
         string host = RootRect(Read("Assets/2.Model/Prefabs/UI/ErrorPopupHost.prefab"));
         check(host.Contains("m_AnchorMin: {x: 0, y: 0}") && host.Contains("m_AnchorMax: {x: 1, y: 1}"));
         string title = Read("Assets/2.Model/Prefabs/UI/TitleScreen.prefab");

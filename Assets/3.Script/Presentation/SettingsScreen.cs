@@ -24,6 +24,9 @@ namespace HumanGhost.Gameplay.Presentation
         [SerializeField] private bool _paperStyle = false;
         [SerializeField] private Slider[] _volumeSliders = Array.Empty<Slider>();
         [SerializeField] private GameObject[] _rowHighlights = Array.Empty<GameObject>();
+        // 키보드 조작 행을 결정하면 여는 키 설정 화면 프리팹입니다(2026-12-01). 처음 열 때 이 화면의 자식으로 한 번 만듭니다.
+        [SerializeField] private KeyBindingScreen _keyBindingsPrefab = null;
+        private KeyBindingScreen _keyBindings;
         private SettingsMenu _menu;
         private IReadOnlyDataTable<Language> _language;
         private LanguageTextSource _text;
@@ -39,10 +42,12 @@ namespace HumanGhost.Gameplay.Presentation
         public void SetInputBlocked(bool blocked)
         {
             _inputBlocked = blocked;
+            if (_keyBindings != null) _keyBindings.SetBlocked(blocked);
             if (_menu != null) Render();
         }
 
         public bool IsOpen => _menu != null;
+        private bool KeyBindingsOpen => _keyBindings != null && _keyBindings.IsOpen;
 
         public void Open(IReadOnlyDataCatalog data, GameSettings settings, Action<GameSettings> preview, Action<GameSettings> closed, bool allowWindowMode = false)
         {
@@ -64,6 +69,8 @@ namespace HumanGhost.Gameplay.Presentation
                     _windowMode.gameObject.SetActive(allowWindowMode);
                     if (_paperStyle) _windowMode.transform.parent.gameObject.SetActive(allowWindowMode);
                 }
+                // 이전에 부모 비활성화로 닫힌 키 설정 화면이 다시 보이지 않게 숨깁니다.
+                if (_keyBindings != null) _keyBindings.gameObject.SetActive(false);
                 gameObject.SetActive(true);
                 Render();
                 ScreenVisibility.RequireVisible(GetComponent<Canvas>());
@@ -79,6 +86,7 @@ namespace HumanGhost.Gameplay.Presentation
                 (_shake, "카메라 흔들림 문구"), (_close, "닫기"), (_confirmBody, "확인창 본문"), (_confirmYes, "확인창 예"), (_confirmNo, "확인창 아니오") })
                 if (item.Item1 == null) throw new InvalidOperationException($"설정 화면의 {item.Item2} 참조가 없습니다. SettingsScreen 프리팹 연결을 확인해 주세요.");
             if (_confirm == null) throw new InvalidOperationException("설정 화면의 확인창 오브젝트가 연결되지 않았습니다.");
+            if (_keyBindingsPrefab == null) throw new InvalidOperationException("설정 화면의 키 설정 화면 프리팹(_keyBindingsPrefab) 참조가 없습니다. SettingsScreen 프리팹 연결을 확인해 주세요.");
         }
 
         private void ConnectPointer()
@@ -94,7 +102,7 @@ namespace HumanGhost.Gameplay.Presentation
             MenuText.Connect(_windowMode.gameObject, () => Select(SettingsRow.WindowMode),
                 () => { Select(SettingsRow.WindowMode); Adjust(1); });
             MenuText.Connect(_layout.gameObject, () => Select(SettingsRow.KeyboardLayout),
-                () => { Select(SettingsRow.KeyboardLayout); Adjust(1); });
+                () => { Select(SettingsRow.KeyboardLayout); OpenKeyBindings(); });
             ConnectVolume(_master, _masterLeft, _masterRight, SettingsRow.Master);
             ConnectVolume(_music, _musicLeft, _musicRight, SettingsRow.Music);
             ConnectVolume(_effects, _effectsLeft, _effectsRight, SettingsRow.Effects);
@@ -135,19 +143,20 @@ namespace HumanGhost.Gameplay.Presentation
             return index < _volumeSliders.Length ? _volumeSliders[index] : null;
         }
 
-        private void Update()
+        // 키 설정 화면이 열려 있으면 부모 입력(이동·좌우·결정·뒤로)을 그 화면에만 전달해 이 화면과 일시정지가 같이 닫히지 않게 합니다.
+        private void Select(SettingsRow row) { if (CanInteract && !KeyBindingsOpen) _menu?.Select(row); }
+
+        public void Move(int direction)
         {
-            if (CanInteract && _menu != null && !_menu.IsConfirming && _menu.Row == SettingsRow.KeyboardLayout &&
-                UnityEngine.InputSystem.Keyboard.current?.rKey.wasPressedThisFrame == true) Adjust(1);
+            if (!CanInteract) return;
+            if (KeyBindingsOpen) _keyBindings.Move(direction); else _menu?.Move(direction);
         }
-
-        private void Select(SettingsRow row) { if (CanInteract) _menu?.Select(row); }
-
-        public void Move(int direction) { if (CanInteract) _menu?.Move(direction); }
 
         public void Adjust(int direction)
         {
             if (!CanInteract || _menu == null) return;
+            if (KeyBindingsOpen) { _keyBindings.Side(direction); return; }
+            if (_menu.Row == SettingsRow.KeyboardLayout && !_menu.IsConfirming) return;
             _menu.Adjust(direction);
             _preview?.Invoke(_menu.Current.Clone());
         }
@@ -155,13 +164,29 @@ namespace HumanGhost.Gameplay.Presentation
         public void Submit()
         {
             if (!CanInteract || _menu == null) return;
-            if (_menu.IsConfirming) Answer(_menu.ConfirmYes);
-            else if (_menu.Row == SettingsRow.CameraShake || _menu.Row == SettingsRow.KeyboardLayout || _menu.Row == SettingsRow.WindowMode || _menu.Row == SettingsRow.Language) Adjust(1);
+            if (KeyBindingsOpen) _keyBindings.Submit();
+            else if (_menu.IsConfirming) Answer(_menu.ConfirmYes);
+            else if (_menu.Row == SettingsRow.KeyboardLayout) OpenKeyBindings();
+            else if (_menu.Row == SettingsRow.CameraShake || _menu.Row == SettingsRow.WindowMode || _menu.Row == SettingsRow.Language) Adjust(1);
+        }
+
+        // 키 변경은 키 설정 화면이 즉시 저장·적용하므로 이 화면의 초안·취소와 섞지 않습니다.
+        private void OpenKeyBindings()
+        {
+            if (!CanInteract || _menu == null || _menu.IsConfirming || KeyBindingsOpen) return;
+            if (_keyBindings == null)
+            {
+                _keyBindings = Instantiate(_keyBindingsPrefab, transform);
+                _keyBindings.gameObject.SetActive(false);
+            }
+            _keyBindings.SetBlocked(_inputBlocked);
+            _keyBindings.Open(_text, _menu.Current.Language, () => { if (_menu != null) Render(); });
         }
 
         public void Back()
         {
             if (!CanInteract || _menu == null) return;
+            if (KeyBindingsOpen) { _keyBindings.Back(); return; }
             if (_menu.IsConfirming) { Answer(false); return; }
             if (_menu.RequestClose()) Finish(_menu.Current);
         }
@@ -186,6 +211,7 @@ namespace HumanGhost.Gameplay.Presentation
 
         private void Release()
         {
+            if (_keyBindings != null) _keyBindings.Close();
             if (_menu != null) _menu.Changed -= Render;
             _menu = null;
             _closed = null;
@@ -212,8 +238,7 @@ namespace HumanGhost.Gameplay.Presentation
                 _windowMode.text = Ui(51206) + "  ◀ " + Ui(value.WindowMode == WindowMode.Windowed ? 51207 : 51208) + " ▶";
                 SetSelected(_windowMode, _menu.Row == SettingsRow.WindowMode);
             }
-            string layout = value.KeyboardLayout == KeyboardLayout.Skul ? "Skul" : Ui(value.KeyboardLayout == KeyboardLayout.Arrows ? 51210 : 51211);
-            _layout.text = Ui(51209) + "  ◀ " + layout + " ▶  [R]";
+            _layout.text = Ui(51209) + "  " + KeyBindingScreen.StatusText(KeyboardControls.CopyBindings().IsDefault, value.Language) + "  ▶";
             SetSelected(_layout, _menu.Row == SettingsRow.KeyboardLayout);
             RenderVolume(_master, (_masterTextId == 0 ? Ui(51202) : Text(_masterTextId)), value.Master, SettingsRow.Master);
             RenderVolume(_music, Ui(51203), value.Music, SettingsRow.Music);

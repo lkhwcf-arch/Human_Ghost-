@@ -1026,7 +1026,6 @@ namespace HumanGhost.Gameplay.Preview
                     _hud.SetSkillName(text.Read(_catalog.GetTable<Skill>().Get(_skillId).TextID));
                 }
             }
-            KeyboardControls.SetLayout(value.KeyboardLayout);
             if (_audio != null) _audio.Apply(value);
             if (_followCamera != null) _followCamera.ShakeEnabled = value.CameraShake;
         }

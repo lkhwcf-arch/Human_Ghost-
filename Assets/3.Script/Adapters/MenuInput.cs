@@ -12,7 +12,6 @@ namespace HumanGhost.Gameplay.Adapters
         private readonly Action<int> _move;
         private readonly Action _accept, _back;
         private readonly Action<int> _side;
-        private readonly bool _acceptBothJumpKeys;
         private readonly int _jumpSubmitBinding;
         private int _horizontal;
         private bool _enabled;
@@ -27,10 +26,11 @@ namespace HumanGhost.Gameplay.Adapters
         private static void ResetLastBackFrame() => LastBackFrame = -1;
 
         // side는 좌우 값 바꾸기(선택)입니다.
+        // 메뉴의 Enter·Esc·방향키/WASD는 고정이고, 현재 점프 키도 결정으로 받습니다(기존 A안 Z 결정 유지).
+        // acceptBothJumpKeys는 기존 호출 호환용이며 무시합니다. B안·스컬 점프 키는 더 이상 추가하지 않습니다(2026-12-01).
         public MenuInput(InputActionAsset source, Action<int> move, Action accept, Action back, Action<int> side = null, bool acceptBothJumpKeys = false)
         {
             _side = side;
-            _acceptBothJumpKeys = acceptBothJumpKeys;
             if (source == null) throw new ArgumentNullException(nameof(source));
             _move = move ?? throw new ArgumentNullException(nameof(move));
             _accept = accept ?? throw new ArgumentNullException(nameof(accept));
@@ -42,12 +42,7 @@ namespace HumanGhost.Gameplay.Adapters
                 _navigate = _owned.FindAction("UI/Navigate", true);
                 _submit = _owned.FindAction("UI/Submit", true);
                 _jumpSubmitBinding = _submit.bindings.Count;
-                _submit.AddBinding(KeyboardControls.KeyboardBinding("Jump", KeyboardLayout.Arrows));
-                if (_acceptBothJumpKeys)
-                {
-                    _submit.AddBinding(KeyboardControls.KeyboardBinding("Jump", KeyboardLayout.Wasd));
-                    _submit.AddBinding(KeyboardControls.KeyboardBinding("Jump", KeyboardLayout.Skul));
-                }
+                _submit.AddBinding(KeyboardControls.KeyboardBinding("Jump"));
                 _cancel = _owned.FindAction("UI/Cancel", true);
             }
             catch { UnityEngine.Object.Destroy(_owned); throw; }
@@ -107,8 +102,11 @@ namespace HumanGhost.Gameplay.Adapters
         }
         private void ApplyKeyboardLayout()
         {
-            if (!_acceptBothJumpKeys)
-                _submit.ApplyBindingOverride(_jumpSubmitBinding, KeyboardControls.KeyboardBinding("Jump", KeyboardControls.Layout));
+            // 점프를 메뉴 이동 키(방향키·WASD)에 지정했으면 이동과 결정이 겹치지 않게 결정 연결을 비웁니다.
+            string jump = KeyboardControls.KeyboardBinding("Jump");
+            foreach (InputBinding binding in _navigate.bindings)
+                if (string.Equals(binding.effectivePath, jump, StringComparison.OrdinalIgnoreCase)) { jump = ""; break; }
+            _submit.ApplyBindingOverride(_jumpSubmitBinding, jump);
         }
         private void OnKeyboardChanged()
         {

@@ -13,7 +13,8 @@ namespace HumanGhost.Gameplay
         public int Music { get; private set; } = 8;
         public int Effects { get; private set; } = 8;
         public bool CameraShake { get; private set; } = true;
-        public KeyboardLayout KeyboardLayout { get; private set; } = KeyboardLayout.Skul;
+        // 2026-12-01부터 프리셋 선택 없이 A안(Arrows)이 기본이며 행동별 키는 KeyBindings가 따로 저장합니다.
+        public KeyboardLayout KeyboardLayout { get; private set; } = KeyboardLayout.Arrows;
         public WindowMode WindowMode { get; private set; }
         public LanguageCode Language { get; private set; }
 

@@ -122,7 +122,7 @@ namespace HumanGhost.Gameplay.Adapters
                 throw new InvalidOperationException("타이틀 화면·데이터·공용 설정 프리팹·입력 참조를 연결해 주세요.");
             if (_settingsApplication == null)
                 _settingsApplication = new SettingsApplication(PreviewSettings, GameSettingsStore.Save,
-                    error => _host.ReportError(error, "타이틀 설정 적용·저장"), KeyboardControls.SetLayout);
+                    error => _host.ReportError(error, "타이틀 설정 적용·저장"));
             if (_menuRoot == null)
             {
                 _settingsInput?.Dispose(); _settingsInput = null;
@@ -140,7 +140,7 @@ namespace HumanGhost.Gameplay.Adapters
                     _settingsScreen = Instantiate(_settingsPrefab, _menuRoot.transform);
                     _settingsScreen.gameObject.SetActive(false);
                     _settingsInput = new MenuInput(_input, _settingsScreen.Move, _settingsScreen.Submit,
-                        _settingsScreen.Back, _settingsScreen.Adjust, acceptBothJumpKeys: true);
+                        _settingsScreen.Back, _settingsScreen.Adjust);
                     _menuRoot.SetActive(true);
                 }
                 catch

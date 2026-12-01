@@ -8,7 +8,7 @@ namespace HumanGhost.Gameplay.Adapters
     public static class GameSettingsStore
     {
         [Serializable]
-        private sealed class Payload { public int Master = GameSettings.MaxVolume; public int Music = 8; public int Effects = 8; public bool CameraShake = true; public int KeyboardLayout = (int)HumanGhost.Gameplay.KeyboardLayout.Skul; public int WindowMode; public int Language; }
+        private sealed class Payload { public int Master = GameSettings.MaxVolume; public int Music = 8; public int Effects = 8; public bool CameraShake = true; public int KeyboardLayout = (int)HumanGhost.Gameplay.KeyboardLayout.Arrows; public int WindowMode; public int Language; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InitializeLanguage() => LanguageSettings.Reset(Load().Language);
@@ -24,8 +24,7 @@ namespace HumanGhost.Gameplay.Adapters
                 var data = new Payload();
                 JsonUtility.FromJsonOverwrite(File.ReadAllText(FilePath), data);
                 var settings = new GameSettings(data.Master, data.Music, data.Effects, data.CameraShake);
-                if (Enum.IsDefined(typeof(KeyboardLayout), data.KeyboardLayout))
-                    settings.SetKeyboardLayout((KeyboardLayout)data.KeyboardLayout);
+                // 이전 B안·스컬 저장값은 읽지 않고 A안으로 정규화합니다. 행동별 키는 KeyBindingStore가 따로 저장합니다(2026-12-01).
                 settings.SetWindowMode(data.WindowMode == 1 ? WindowMode.Windowed : WindowMode.Fullscreen);
                 settings.SetLanguage(data.Language == 1 ? LanguageCode.English : LanguageCode.Korean);
                 return settings;

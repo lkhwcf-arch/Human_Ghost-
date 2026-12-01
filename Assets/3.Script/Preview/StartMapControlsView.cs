@@ -44,14 +44,13 @@ namespace HumanGhost.Gameplay.Preview
             UI_Lang[] entries = data.GetTable<UI_Lang>().All.Where(row => row.Key.StartsWith(_keyPrefix, StringComparison.Ordinal)).OrderBy(row => row.ID).ToArray();
             if (entries.Length == 0) throw new InvalidOperationException("UI_Lang에 StartGuide 시작 안내 연결이 없습니다.");
             var text = new LanguageTextSource(data);
-            // 연결 검사는 생성 전에 끝내 중간 생성 객체가 남지 않게 합니다. 영상은 두 키 배치 모두 확인합니다.
+            // 연결 검사는 생성 전에 끝내 중간 생성 객체가 남지 않게 합니다. 영상은 기본 A안 영상을 확인합니다(2026-12-01 프리셋 선택 제거).
             foreach (UI_Lang entry in entries)
             {
                 string action = ReadAction(entry);
                 string.Format(text.Read(entry.TextID, LanguageCode.Korean), KeyboardControls.ReadActionKey(action, id => text.ReadUi(id, LanguageCode.Korean)));
                 string.Format(text.Read(entry.TextID, LanguageCode.English), KeyboardControls.ReadActionKey(action, id => text.ReadUi(id, LanguageCode.English)));
                 ResolveVideo(action, KeyboardLayout.Arrows);
-                ResolveVideo(action, KeyboardLayout.Wasd);
             }
             if (map == null || markers == null || prototype == null || player == null)
                 throw new System.ArgumentException("시작 안내의 맵·표식·글꼴·플레이어를 연결해 주세요.");
@@ -242,7 +241,7 @@ namespace HumanGhost.Gameplay.Preview
             {
                 StopVideo();
                 _playing = index; _loops = 0;
-                _video.url = new Uri(ResolveVideo(ReadAction(_entries[index]), KeyboardControls.Layout)).AbsoluteUri;
+                _video.url = new Uri(ResolveVideo(ReadAction(_entries[index]), KeyboardLayout.Arrows)).AbsoluteUri;
                 _video.Prepare();
             }
             catch (Exception error)

@@ -85,17 +85,21 @@ namespace HumanGhost.EditorTools
                 {
                     InputState.Change(keyboard, new KeyboardState(keys));
                 }
-                foreach (var layout in new[] { KeyboardLayout.Arrows, KeyboardLayout.Wasd })
+                // 기본 A안과 사용자 재지정(위 W·아래 S)을 메모리에서만 적용합니다. 파일에는 저장하지 않습니다.
+                var custom = new KeyBindings();
+                custom.TrySet(KeyAction.MoveUp, "w", out _);
+                custom.TrySet(KeyAction.MoveDown, "s", out _);
+                foreach (var (layout, bindings) in new[] { ("기본", new KeyBindings()), ("사용자", custom) })
                 {
                     Press();
-                    KeyboardControls.SetLayout(layout);
+                    KeyboardControls.SetBindings(bindings);
                     Field(input, "_unlockFrame").SetValue(input, -1);
                     if (!(bool)Field(input, "_subscribed").GetValue(input)) Call(input, "Subscribe");
                     Call(camera, "ResetFocus");
                     float baseline = Goal();
                     foreach (int direction in new[] { 1, -1 })
                     {
-                        Key key = layout == KeyboardLayout.Arrows ? (direction == 1 ? Key.UpArrow : Key.DownArrow)
+                        Key key = bindings.IsDefault ? (direction == 1 ? Key.UpArrow : Key.DownArrow)
                             : direction == 1 ? Key.W : Key.S;
                         Press(key);
                         Check(input.VerticalDirection == direction, layout + " 실제 InputAction 상하 입력 " + direction + " / 실제값 " + input.VerticalDirection);
@@ -107,7 +111,7 @@ namespace HumanGhost.EditorTools
                         Press(); Focus(1);
                         Check(input.VerticalDirection == 0 && Mathf.Abs(Goal() - baseline) < .001f, layout + " 키 해제 후 기본 목표 높이 복귀");
                     }
-                    Press(layout == KeyboardLayout.Arrows ? Key.UpArrow : Key.W);
+                    Press(bindings.IsDefault ? Key.UpArrow : Key.W);
                     player.Actor.Locomotion.SetGrounded(false); Focus(1000);
                     Check(Mathf.Abs(Goal() - baseline) < .001f, layout + " 공중에서는 시점 이동 없음");
                     player.Actor.Locomotion.SetGrounded(true);

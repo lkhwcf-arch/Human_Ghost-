@@ -4333,6 +4333,7 @@ MonoBehaviour:
   - {fileID: 1339578248290890262}
   - {fileID: 1289389229174425957}
   - {fileID: 3716371184444357165}
+  _keyBindingsPrefab: {fileID: 7893676601365346808, guid: ba7f33d1c0d63c941965e61e87a12f2d, type: 3}
 --- !u!1 &8239224178058082646
 GameObject:
   m_ObjectHideFlags: 0
