@@ -258,3 +258,25 @@ ID,KO,EN
 30403,상태,State
 30404,시간,Time
 30405,적 머리 위 흰 막대는 체세다. 체세를 다 깎아 무너뜨리면 해체할 수 있다,The white bar above an enemy is its Poise. Break it to Carve the enemy.
+30406,키 설정,Key Settings
+30407,기본(A안),Default (A)
+30408,사용자 설정,Custom
+30409,전투,Combat
+30410,아이템,Items
+30411,조작,Controls
+30412,↑↓ 행동 · ←→ 열 · Enter 새 키 · Esc 뒤로 · 바로 저장,↑↓ Action · ←→ Column · Enter New key · Esc Back · Saved instantly
+30413,메뉴 · 뒤로 (변경 불가),Menu · Back (locked)
+30414,기본값으로,Reset to Default
+30415,새 키를 누르세요 · Esc 취소,Press a new key · Esc to cancel
+30416,이미 '{0}'에 쓰는 키입니다. 이전 키를 유지합니다.,Already used by '{0}'. Previous key kept.
+30417,메뉴·시스템 고정 키는 지정할 수 없습니다.,This key is reserved.
+30418,지원하지 않는 키입니다.,This key is not supported.
+30419,저장하지 못해 이전 키를 유지합니다.,Could not save. Previous keys kept.
+30420,새 키,Key
+30421,새 키 누르기,Press new key
+30422,위 · 오르기 / 위 보기,Up · Climb / Look up
+30423,아래 · 내리기 / 아래 보기,Down · Descend / Look down
+30424,왼쪽,Left
+30425,오른쪽,Right
+30426,패링,Parry
+30427,영상은 기본 키 기준입니다,Video shows default keys
