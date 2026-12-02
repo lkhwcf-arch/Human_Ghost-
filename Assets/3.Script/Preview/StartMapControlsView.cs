@@ -16,6 +16,8 @@ namespace HumanGhost.Gameplay.Preview
     public class StartMapControlsView : MonoBehaviour
     {
         private const string _keyPrefix = "StartGuide.";
+        // 동작 안내가 아닌 영상 공통 안내 문구입니다(UI_Lang 52209, 2026-12-02 배포). 동작·영상 검사와 판넬 수에서 뺍니다.
+        private const string _noticeKey = "StartGuide.VideoNotice";
         // 영상 끝 도달 횟수로 셉니다. 실수 시간을 누적하지 않습니다.
         private const int _playCount = 3;
         // 판넬 간격(6) 안의 안내 폭(5.5) 안에 플레이어가 들어오면 지나가는 것으로 봅니다.
@@ -26,10 +28,11 @@ namespace HumanGhost.Gameplay.Preview
         // [정수화 미적용 이유] 시작 안내 패널·영상의 Transform 배치 크기(표시)입니다.
         private const float _videoGap = .1f;
         private UI_Lang[] _entries;
+        private UI_Lang _notice;
         private TextMesh[] _labels;
         private GameObject[] _screens;
         private RawImage[] _images;
-        private Text[] _videoKeys;
+        private Text[] _videoKeys, _videoNotices;
         private bool[] _played;
         private VideoPlayer _video;
         private SpatialRuntime _player;
@@ -41,10 +44,15 @@ namespace HumanGhost.Gameplay.Preview
         public static void AddTo(Transform map, Transform markers, TextMesh prototype, IReadOnlyDataCatalog data, SpatialRuntime player)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
-            UI_Lang[] entries = data.GetTable<UI_Lang>().All.Where(row => row.Key.StartsWith(_keyPrefix, StringComparison.Ordinal)).OrderBy(row => row.ID).ToArray();
+            UI_Lang[] guides = data.GetTable<UI_Lang>().All.Where(row => row.Key.StartsWith(_keyPrefix, StringComparison.Ordinal)).OrderBy(row => row.ID).ToArray();
+            UI_Lang[] notices = guides.Where(row => row.Key == _noticeKey).ToArray();
+            UI_Lang[] entries = guides.Where(row => row.Key != _noticeKey).ToArray();
             if (entries.Length == 0) throw new InvalidOperationException("UI_Lang에 StartGuide 시작 안내 연결이 없습니다.");
+            if (notices.Length != 1) throw new InvalidOperationException($"UI_Lang에 {_noticeKey} 영상 안내 연결이 정확히 하나 있어야 합니다(현재 {notices.Length}개).");
+            UI_Lang notice = notices[0];
             var text = new LanguageTextSource(data);
             // 연결 검사는 생성 전에 끝내 중간 생성 객체가 남지 않게 합니다. 영상은 기본 A안 영상을 확인합니다(2026-12-01 프리셋 선택 제거).
+            text.Read(notice.TextID, LanguageCode.Korean); text.Read(notice.TextID, LanguageCode.English);
             foreach (UI_Lang entry in entries)
             {
                 string action = ReadAction(entry);
@@ -59,11 +67,12 @@ namespace HumanGhost.Gameplay.Preview
             var root = new GameObject("StartControls"); root.SetActive(false); root.transform.SetParent(map, false);
             try
             {
-                var view = root.AddComponent<StartMapControlsView>(); view._text = text; view._entries = entries; view._player = player;
+                var view = root.AddComponent<StartMapControlsView>(); view._text = text; view._entries = entries; view._notice = notice; view._player = player;
                 view._labels = new TextMesh[entries.Length];
                 view._screens = new GameObject[entries.Length];
                 view._images = new RawImage[entries.Length];
                 view._videoKeys = new Text[entries.Length];
+                view._videoNotices = new Text[entries.Length];
                 view._played = new bool[entries.Length];
                 view._video = CreateVideoPlayer(root);
                 for (int i = 0; i < view._labels.Length; i++)
@@ -76,7 +85,7 @@ namespace HumanGhost.Gameplay.Preview
                     var renderer = label.GetComponent<MeshRenderer>(); renderer.sharedMaterial = prototype.GetComponent<MeshRenderer>().sharedMaterial;
                     renderer.sortingOrder = 62; view._labels[i] = mesh;
                     view._screens[i] = CreateScreen(label.transform, mesh.font, renderer.sortingLayerID,
-                        out view._images[i], out view._videoKeys[i]);
+                        out view._images[i], out view._videoKeys[i], out view._videoNotices[i]);
                 }
                 root.SetActive(true);
             }
@@ -115,7 +124,7 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         // 문구 바로 위의 월드 화면입니다. 재생 중에만 켜며 높이는 문구 갱신 때 맞춥니다.
-        private static GameObject CreateScreen(Transform label, Font font, int sortingLayerId, out RawImage image, out Text keyText)
+        private static GameObject CreateScreen(Transform label, Font font, int sortingLayerId, out RawImage image, out Text keyText, out Text noticeText)
         {
             var screen = new GameObject("GuideVideo", typeof(RectTransform), typeof(Canvas), typeof(Image));
             screen.SetActive(false);
@@ -136,30 +145,39 @@ namespace HumanGhost.Gameplay.Preview
             image.raycastTarget = false;
 
             // 원본 영상 우하단에 박힌 키 영역에 현재 입력 텍스트를 올립니다.
-            var caption = new GameObject("KeyCaption", typeof(RectTransform), typeof(Image));
-            caption.transform.SetParent(pictureRect, false);
+            keyText = CreateCaption(pictureRect, "Key", .715f, 1f, 96f, 22, 1f, font);
+            // 같은 아랫줄 왼쪽에 "영상은 기본 키 기준" 안내를 둡니다. 영상 아랫부분만 반투명하게 가리고 현재 키 칸과 겹치지 않습니다.
+            noticeText = CreateCaption(pictureRect, "Notice", 0f, .705f, 236f, 18, .8f, font);
+            return screen;
+        }
+
+        // 영상 아랫줄(높이 21.8%)의 가로 구간 [left, right]에 배경과 글자를 만듭니다. 글자는 0.011배 축소 좌표에서 best-fit입니다.
+        private static Text CreateCaption(RectTransform picture, string name, float left, float right, float textWidth, int maxSize, float alpha, Font font)
+        {
+            var caption = new GameObject(name + "Caption", typeof(RectTransform), typeof(Image));
+            caption.transform.SetParent(picture, false);
             var captionRect = (RectTransform)caption.transform;
-            captionRect.anchorMin = new Vector2(.715f, 0f);
-            captionRect.anchorMax = new Vector2(1f, .218f);
+            captionRect.anchorMin = new Vector2(left, 0f);
+            captionRect.anchorMax = new Vector2(right, .218f);
             captionRect.offsetMin = captionRect.offsetMax = Vector2.zero;
             var backdrop = caption.GetComponent<Image>();
-            backdrop.color = new Color(.025f, .02f, .015f, 1f);
+            backdrop.color = new Color(.025f, .02f, .015f, alpha);
             backdrop.raycastTarget = false;
 
-            var key = new GameObject("KeyText", typeof(RectTransform), typeof(Text));
-            key.transform.SetParent(captionRect, false);
-            var keyRect = (RectTransform)key.transform;
-            keyRect.localScale = Vector3.one * .011f;
-            keyRect.sizeDelta = new Vector2(96f, 42f);
-            keyText = key.GetComponent<Text>();
-            keyText.font = font;
-            keyText.color = new Color(1f, .96f, .86f, 1f);
-            keyText.alignment = TextAnchor.MiddleCenter;
-            keyText.resizeTextForBestFit = true;
-            keyText.resizeTextMinSize = 10;
-            keyText.resizeTextMaxSize = 22;
-            keyText.raycastTarget = false;
-            return screen;
+            var label = new GameObject(name + "Text", typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(captionRect, false);
+            var labelRect = (RectTransform)label.transform;
+            labelRect.localScale = Vector3.one * .011f;
+            labelRect.sizeDelta = new Vector2(textWidth, 42f);
+            Text text = label.GetComponent<Text>();
+            text.font = font;
+            text.color = new Color(1f, .96f, .86f, 1f);
+            text.alignment = TextAnchor.MiddleCenter;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 10;
+            text.resizeTextMaxSize = maxSize;
+            text.raycastTarget = false;
+            return text;
         }
 
         private void OnEnable()
@@ -203,6 +221,7 @@ namespace HumanGhost.Gameplay.Preview
                 string action = ReadAction(entry);
                 string key = KeyboardControls.ReadActionKey(action, _text.ReadUi);
                 _videoKeys[i].text = action == "Jump" ? KeyboardControls.ReadActionKey("DropThrough", _text.ReadUi) : key;
+                _videoNotices[i].text = _text.Read(_notice.TextID);
                 TextMesh label = _labels[i];
                 label.characterSize = .031f;
                 label.text = Wrap(string.Format(_text.Read(entry.TextID), key));
