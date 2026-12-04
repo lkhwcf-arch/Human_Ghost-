@@ -112,6 +112,8 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         with:
           unityVersion: auto
+          # Unity 6.3(6000.3.x) 에디터 이미지는 game-ci 4번대(-mono-4)로만 배포됩니다. 액션 기본값(3)이면 이미지를 찾지 못합니다.
+          containerRegistryImageVersion: 4
           targetPlatform: StandaloneWindows64
           buildMethod: HumanGhost.Editor.Build.GitHubPlayerBuild.BuildWindows
           versioning: None
