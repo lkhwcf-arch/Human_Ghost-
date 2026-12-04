@@ -52,7 +52,9 @@ def StartGuideVideos(project, root):
     with table.open(encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
             key = row["Key"]
-            if not key.startswith("StartGuide."):
+            # StartGuide.VideoNotice(UI_Lang 52209)는 동작이 아닌 영상 공통 안내 문구라 영상이 없습니다.
+            # 게임의 StartMapControlsView._noticeKey와 같은 예외입니다.
+            if not key.startswith("StartGuide.") or key == "StartGuide.VideoNotice":
                 continue
             action = key[len("StartGuide."):]
             for suffix, layout in (("_A", "A 방향키"), ("_B", "B WASD")):
