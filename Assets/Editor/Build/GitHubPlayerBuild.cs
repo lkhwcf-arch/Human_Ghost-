@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -66,7 +67,10 @@ namespace HumanGhost.Editor.Build
             {
                 // 두 종류 모두 기존 Linux 실행 환경과 Windows 64비트 Mono 출력을 공유합니다.
                 PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.Mono2x);
-                PlayerSettings.bundleVersion = ReadArgument("-humanGhostVersion", version);
+                // CI는 -humanGhostVersion으로 0.1.<실행 번호>를 넘깁니다. 인자가 없는 로컬 빌드는 빌드 시각으로
+                // 구분해 통계의 BuildVersion이 기본값 하나로 섞이지 않게 합니다. 끝나면 아래 finally가 원래 값으로 되돌립니다.
+                PlayerSettings.bundleVersion = ReadArgument("-humanGhostVersion",
+                    "local-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture));
                 // 커스텀 BuildPipeline 진입에서도 콘텐츠 생성 실패를 플레이어 성공으로 넘기지 않습니다.
                 // 등록 리소스가 없을 때는 빈 번들 생성·검사를 강제하지 않습니다.
                 addressables.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;

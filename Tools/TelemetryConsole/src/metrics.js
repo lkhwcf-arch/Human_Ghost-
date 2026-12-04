@@ -54,10 +54,13 @@ export function aggregate(records, metricId) {
     let group = groups.get(key);
     if (!group) {
       group = { key, dimensions, count: 0, sessions: new Set(), gain: 0, spent: 0, net: 0,
-        quantity: 0, missingEnd: 0, details: [] };
+        quantity: 0, missingEnd: 0, details: [], builds: new Set(), firstMs: record.TimestampMs, lastMs: record.TimestampMs };
       groups.set(key, group);
     }
     group.count++;
+    group.builds.add(record.BuildVersion);
+    group.firstMs = Math.min(group.firstMs, record.TimestampMs);
+    group.lastMs = Math.max(group.lastMs, record.TimestampMs);
     group.sessions.add(sessionKey(record));
     const delta = number(record.Fields.delta);
     group.gain += Math.max(0, delta); group.spent += Math.max(0, -delta); group.net += delta;
@@ -103,13 +106,21 @@ export function summaryRows(groups, metricId) {
     if (group.rateLabel) { row[group.rateLabel + '(%)'] = group.rate == null ? '분모 미제공' : Number(group.rate.toFixed(2)); }
     if (metricId === 'deaths') row['진입 세션 수'] = group.enteredSessions;
     if (metricId === 'progress') row['정상 종료 기록 없는 세션 수'] = group.missingEnd;
+    row['최초 발생(한국)'] = koreaTime(group.firstMs);
+    row['최근 발생(한국)'] = koreaTime(group.lastMs);
+    row['포함 빌드'] = [...group.builds].sort().join(', ');
     return row;
   });
 }
 
+// 조회 조건(한국 날짜)과 같은 기준으로 읽도록 한국 시간(UTC+9, 일광절약 없음)으로 표시합니다.
+export function koreaTime(ms) {
+  return new Date(ms + 9 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
 export function detailRows(records) {
   return records.map(r => ({ '이벤트 ID': r.EventId, '항목': r.EventName, '설치 ID': r.AnonymousId,
-    '세션 ID': r.SessionId, '발생 시각(UTC)': new Date(r.TimestampMs).toISOString(),
+    '세션 ID': r.SessionId, '발생 시각(한국)': koreaTime(r.TimestampMs),
     '경과 시간(ms)': r.ElapsedMs, '빌드': r.BuildVersion, '데이터 버전': r.DataVersion,
     '빌드 종류': r.BuildMode, '형식 버전': r.SchemaVersion,
     ...Object.fromEntries(Object.entries(r.Fields).map(([key, value]) => [labels[key] ?? key, value])) }));

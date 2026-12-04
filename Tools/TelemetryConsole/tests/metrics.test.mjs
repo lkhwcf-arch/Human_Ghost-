@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, filterRecords, aggregate, summaryRows } from '../src/metrics.js';
+import { normalize, filterRecords, aggregate, summaryRows, detailRows, koreaTime } from '../src/metrics.js';
 
 let next = 0;
 const row = (name, fields = {}, session = 'a', timestamp = 1000) => ({ EventId: String(++next), EventName: name,
@@ -45,4 +45,16 @@ test('같은 오류를 묶되 서로 다른 스택은 별도 처리', () => {
   const groups = aggregate([row('error', { kind: 'Error', message: '문제', stack: 'a' }),
     row('error', { kind: 'Error', message: '문제', stack: 'a' }), row('error', { kind: 'Error', message: '문제', stack: 'b' })], 'errors');
   assert.equal(groups.length, 2); assert.equal(groups[0].count, 2);
+});
+test('요약에 최초·최근 발생 시각(한국)과 포함 빌드를, 상세에 한국 발생 시각을 표시', () => {
+  // 2026-12-04 06:46:09Z = 한국 15:46:09, 2026-12-03 15:00:00Z = 한국 12-04 00:00:00 (날짜 경계)
+  const late = Date.UTC(2026, 11, 4, 6, 46, 9), early = Date.UTC(2026, 11, 3, 15, 0, 0);
+  const a = { ...row('player_death', { stage_id: 1 }, 'a', late), BuildVersion: 'local-20261204-1546' };
+  const b = { ...row('player_death', { stage_id: 1 }, 'b', early), BuildVersion: '0.1.12' };
+  const summary = summaryRows(aggregate([a, b], 'deaths'), 'deaths');
+  assert.equal(summary[0]['최초 발생(한국)'], '2026-12-04 00:00:00');
+  assert.equal(summary[0]['최근 발생(한국)'], '2026-12-04 15:46:09');
+  assert.equal(summary[0]['포함 빌드'], '0.1.12, local-20261204-1546');
+  assert.equal(detailRows([a])[0]['발생 시각(한국)'], '2026-12-04 15:46:09');
+  assert.equal(koreaTime(early), '2026-12-04 00:00:00');
 });
