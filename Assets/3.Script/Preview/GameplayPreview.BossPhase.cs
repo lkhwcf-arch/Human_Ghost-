@@ -16,15 +16,9 @@ namespace HumanGhost.Gameplay.Preview
         private int _bossPhaseLine;
         private int _bossPhaseElapsedMilliseconds;
 
-        private BossPhaseTwoView _bossView;
+        // 2페이즈 뷰 연결(카메라·걷기 소리·경고 범위)은 EnemyViewInstaller가 소유합니다. 여기서는 전환 진행과 대사만 맡습니다.
         private void ConnectBossPhaseData()
         {
-            _bossView = _boss.GetComponent<BossPhaseTwoView>();
-            _bossView?.ConnectCamera(_followCamera);
-            _bossView?.ConnectWalkStep(() => _audio?.PlayEffect("BOSS_2_WALK"));
-            _bossView?.ConnectWarningGeometry(
-                () => _bossDriver != null ? _bossDriver.WarningOriginX : _boss.ToWorld(_boss.Position.X),
-                () => _bossDriver != null ? _bossDriver.WarningChargeEndX : _boss.ToWorld(_boss.Position.X));
             // 2페이즈 대사는 이 보스의 첫 분노 상태(Phase 1 이상 중 가장 앞) 진입 대사입니다. 상태 ID를 코드에 두지 않습니다(11/19, 조건 규칙 감사 3.9).
             int phaseTwoState = _boss.Actor.Definition.States.Where(state => state.Phase > 0).OrderBy(state => state.Phase).First().ID;
             _bossPhaseDialogue = _catalog.GetTable<Dialogue>().All.Single(row => row.TriggerType == "BOSS_STATE_ENTER" && row.TriggerTargetID == phaseTwoState);
@@ -47,7 +41,7 @@ namespace HumanGhost.Gameplay.Preview
                 _bossPhaseRunning = true; _bossPhaseElapsedMilliseconds = 0; _bossPhaseLine = 0;
                 _actor.SetCutsceneDamageBlocked(true); SetGameInputLocked(true);
                 _followCamera?.Shake(.35f,250);
-                _bossView?.FlashTransition();
+                _enemyView?.FlashBossTransition();
             }
             if (_modalBlocked || _saveLocked || _leaving || LoadingScreen.IsActive) return true;
             _bossPhaseElapsedMilliseconds += Math.Min(_gameElapsedMilliseconds, 700 - _bossPhaseElapsedMilliseconds);
@@ -65,7 +59,7 @@ namespace HumanGhost.Gameplay.Preview
             _progress.MarkDialogueViewed(_bossPhaseDialogue.ID);
             DisconnectBossPhase();
             _boss.Actor.CompletePhaseTransition();
-            _bossView?.FlashTransition();
+            _enemyView?.FlashBossTransition();
             return false;
         }
         private void DisconnectBossPhase()

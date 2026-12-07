@@ -19,6 +19,19 @@ namespace HumanGhost.Gameplay
                 scope.Add(actions[i]);
             scope.Dispose();
         }
+        // 연결 도중 실패하면 이미 연결한 항목을 역순으로 해제하고 원래 실패를 전달합니다. 해제까지 실패하면 둘을 함께 전달합니다.
+        public static SubscriptionScope Open(Action<SubscriptionScope> connect)
+        {
+            if (connect == null) throw new ArgumentNullException(nameof(connect));
+            var scope = new SubscriptionScope();
+            try { connect(scope); return scope; }
+            catch (Exception error)
+            {
+                try { scope.Dispose(); }
+                catch (Exception cleanup) { throw new AggregateException("연결 실패 뒤 정리 중 오류가 발생했습니다.", error, cleanup); }
+                throw;
+            }
+        }
         public void Add(Action unsubscribe)
         {
             if (_disposed) throw new ObjectDisposedException(nameof(SubscriptionScope));

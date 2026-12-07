@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace HumanGhost.Gameplay.Preview
 {
-    public sealed partial class GameplayPreview
+    internal sealed partial class EditorTestInstaller
     {
         // 시트 정의의 정수 속성을 사용합니다. 시험값·몬스터 ID를 별도로 고정하지 않습니다.
         private static readonly PropertyInfo[] _aggroTestProperties = typeof(MonsterAggro).GetProperties()
@@ -44,7 +44,6 @@ namespace HumanGhost.Gameplay.Preview
                 _aggroTestExpanded = !_aggroTestExpanded;
             if (!_aggroTestExpanded) return;
             GUILayout.Label("독립 판정 시험입니다. 시트·실제 몬스터·저장 파일은 변경하지 않습니다. 거리·높이는 100=1칸, 시간은 ms입니다.", _bossTestLabelStyle);
-            if (_catalog == null) { GUILayout.Label("맵 데이터가 준비된 뒤 사용해 주세요.", _bossTestLabelStyle); return; }
             if (_aggroTestRows == null)
             {
                 _aggroTestRows = _catalog.GetTable<MonsterAggro>().All;
@@ -154,7 +153,7 @@ namespace HumanGhost.Gameplay.Preview
         private void ReportAggroTestFailure(Exception error)
         {
             _aggroTestReport = "시험 입력 적용 실패. 마지막으로 적용한 사본·상태는 유지됩니다.\n" + error.Message;
-            if (!(error is ArgumentException) && !(error is FormatException) && !(error is OverflowException)) ReportCutsceneError(error);
+            if (!(error is ArgumentException) && !(error is FormatException) && !(error is OverflowException)) _reportError(error);
         }
 
         private static string FormatAggroTestDefinition(MonsterAggro applied) => string.Join("\n",

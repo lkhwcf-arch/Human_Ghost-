@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using HumanGhost.Data.Definitions;
 using HumanGhost.Data.Infrastructure;
@@ -7,7 +6,6 @@ using HumanGhost.Data.Storage;
 using HumanGhost.Gameplay.Adapters;
 using HumanGhost.Gameplay.Presentation;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace HumanGhost.Gameplay.Preview
 {
@@ -77,15 +75,19 @@ namespace HumanGhost.Gameplay.Preview
         private bool _subscribed;
         private int _facing = 1;
         private Color _playerColor;
-        private Color _bossColor;
         private PreviewMonsterDriver[] _monsterDrivers = Array.Empty<PreviewMonsterDriver>();
         private PreviewDeathRestart _deathRestart;
-        private PreviewCombatFeedback _feedback;
-        private PreviewParryFeedback _parryFeedback;
         [SerializeField] private SpriteClipEffect _parryImpactPrefab = null;
         [SerializeField] private SpriteClipEffect _hitImpactPrefab = null;
         [SerializeField] private SpriteClipEffect _rollDustPrefab = null;
-        private PlayerAnimationAudio _playerAudio;
+        // 기능별 설치자입니다. 이 조립자는 생성 순서·필수 연결 실패 전달·종료 순서만 정하고, 각 설치자가 자기 구독·객체를 정리합니다.
+        private PlayerInputInstaller _playerInput;
+        private CombatFeedbackInstaller _combatFeedback;
+        private EnemyViewInstaller _enemyView;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private EditorTestInstaller _editorTests;
+#endif
+        // 플레이어 확인용 이름표·색만 담당합니다. 보스 표시는 EnemyViewInstaller가 소유합니다.
         private readonly PreviewPresentation _presentation = new PreviewPresentation();
         private SubscriptionScope _interactionScope;
         private PreviewStageExit _exit;
@@ -128,7 +130,6 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         public bool IsReady => _subscribed;
-        private void OnFootstep(bool run) => _audio?.PlayEffect(run ? "PLAYER_RUN" : "PLAYER_WALK");
 
         // 방 환경음(루프)입니다. 출구 효과음은 떠나는 쪽에서 출구를 쓸 때 냅니다(PlayExitSound).
         private void StartStageAmbience()
@@ -146,19 +147,68 @@ namespace HumanGhost.Gameplay.Preview
         // StageExit.EnterAction 값 중 걸어 들어가기 연출입니다(배포 검사 AllowedValues와 같음).
         private const string _walkInEnterAction = "WALK_IN";
 
-        // 패턴 시작 효과음은 BossSkill.SoundKey가 정합니다(11/19 코드 매핑에서 이전).
-        private void OnBossPatternStarted(BossPattern pattern) => _audio?.PlayEffect(_boss.SoundKeyOf(pattern));
-        // 필사 도약 착지음은 패턴 시작음(BOSS_2_LEAP)과 다른 시점입니다. 공중→착지(false)마다 한 번 냅니다.
-        // 취소·사망·비활성화는 패턴을 먼저 비운 뒤 false를 알리므로 CurrentPattern이 없어 울리지 않습니다.
-        private void OnBossAirborneChanged(bool airborne)
-        {
-            if (airborne || _boss.Combat.CurrentPattern?.Kind != BossPatternKind.DesperationLeap) return;
-            _audio?.PlayEffect("BOSS_2_LEAP_LAND");
-        }
-
-        private void OnParrySucceeded(int milliseconds) => _parryFeedback?.Show(milliseconds, _player.transform.position + Vector3.right * _actor.Facing * 0.6f);
         public PlayerRuntime Player => _player;
         public BossRuntime Boss => _boss;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 개발 시험 명령을 받을 수 있는 조립자 상태입니다. 시험 도구 본문은 EditorTestInstaller가 소유합니다.
+        private bool CanUseBossTest => _subscribed && !_modalBlocked && !_saveLocked && !_leaving && !LoadingScreen.IsActive
+            && _actor != null && !_actor.IsDead && _actor.CurrentState != StateKey.Execute
+            && (_textbox == null || !_textbox.IsOpen) && (_pause == null || !_pause.IsOpen);
+        public string CaptureFeedbackQa() => _editorTests != null ? _editorTests.CaptureFeedbackQa() : "";
+        private void OnGUI() => _editorTests?.DrawGui();
+        private void InstallEditorTests(IReadOnlyDataCatalog catalog)
+        {
+            var tests = new EditorTestInstaller(GetInstanceID(), catalog, _stageRoles, _progress, _stageId, _player, _boss, _bossActive, _bossDriver,
+                _monsterDrivers, _followCamera, () => CanUseBossTest, GoToStage, GetUniqueArrivalAnchor, ReportCutsceneError
+#if UNITY_EDITOR
+                , () => CanEditorTravel, CloseEditorPause, _content, _stage, _worldUnitsPerTile
+                , half => new PreviewCollision(_useMapCollision, _groundY - _playerHalfSize.y + half.y, half)
+                , dummy => new PreviewMonsterDriver(dummy, _player, _playerBody, _attackWindow, _firstMonsterTargetId + _monsterDrivers.Length,
+                    _playerTargetId, _worldUnitsPerTile)
+                , _audio, (outcome, target, position, direction) => _combatFeedback?.ShowHit(outcome, target, position, direction)
+                , CancelExecutionOf, RequestInteractionRefresh, gameObject.scene
+#endif
+                );
+            tests.Install();
+            _editorTests = tests;
+        }
+#endif
+#if UNITY_EDITOR
+        // 기존 편집기 메뉴(PreviewHitDummyMenu·PreviewStageTravelMenu·OnggwiPreviewMenu·MonsterAggroGizmos) 호환 창구입니다.
+        // 출시 빌드 미리보기에서는 이동·더미 생성 테스트 메뉴를 모두 막습니다.
+        public bool CanEditorTravel => TestFeatureGate.IsEnabled && Application.isPlaying && isActiveAndEnabled && _subscribed &&
+            !_modalBlocked && !_saveLocked && !_leaving && !LoadingScreen.IsActive && !_actor.IsDead &&
+            _saveFlow != null && _saveFlow.IsPlayable && !_saveFlow.IsBusy &&
+            (_textbox == null || !_textbox.IsOpen);
+        public bool CanEditorSpawnHitDummy => _editorTests != null && _editorTests.CanEditorSpawnHitDummy;
+        public bool HasEditorHitDummy => _editorTests != null && _editorTests.HasEditorHitDummy;
+        public bool HasEditorExecutionDummies => _editorTests != null && _editorTests.HasEditorExecutionDummies;
+        public void SpawnEditorHitDummy() => _editorTests?.SpawnEditorHitDummy();
+        public void ClearEditorHitDummy() => _editorTests?.ClearEditorHitDummy();
+        // 잘못된 ID는 준비 상태와 무관하게 먼저 거부합니다(기존 공개 계약). 준비 전·해제 뒤 올바른 ID는 아무것도 하지 않습니다.
+        public void SpawnEditorExecutionDummy(int monsterId)
+        {
+            if (monsterId != 3001 && monsterId != 3002) throw new ArgumentOutOfRangeException(nameof(monsterId));
+            _editorTests?.SpawnEditorExecutionDummy(monsterId);
+        }
+        public void ClearEditorExecutionDummies() => _editorTests?.ClearEditorExecutionDummies();
+        public void TravelToTestRoom(bool boss) => _editorTests?.TravelToTestRoom(boss);
+        public void TravelToStageEntrance(int stageId) => _editorTests?.TravelToStageEntrance(stageId);
+        public static bool ShowAggroGizmos
+        {
+            get => EditorTestInstaller.ShowAggroGizmos;
+            set => EditorTestInstaller.ShowAggroGizmos = value;
+        }
+        // 에디터 메뉴를 누르면 게임 창이 포커스를 잃어 일시정지가 열리므로, 이동 조건에서 빼고 이동 직전에 닫습니다.
+        private void CloseEditorPause() => _pause?.CloseIfOpen();
+        // 시험 더미를 지우기 전에 그 더미를 해체 중이면 해체를 취소합니다.
+        private void CancelExecutionOf(SpatialRuntime runtime)
+        {
+            if (runtime == null || _executingRuntime != runtime) return;
+            _executingRuntime = null; _executionRemainingMilliseconds = 0; _actor?.CancelExecution();
+        }
+#endif
 
         private void OnEnable()
         {
@@ -222,28 +272,23 @@ namespace HumanGhost.Gameplay.Preview
                 _bossDriver?.Dispose();
                 _bossDriver = !_bossActive || _boss.Combat == null ? null : new PreviewBossDriver(_boss, _player, _bossBody, _playerBody,
                     _worldUnitsPerTile);
-                _boss.GetComponent<BossChainView>()?.Connect(_player, _playerBody);
                 _bossSprite = _boss.GetComponent<PreviewBossSprite>();
                 _actor = _player.Actor;
                 _actor.ApplyLevel(_progress.Rewards.CurrentLevel);
-                _actor.ParrySucceeded += OnParrySucceeded;
-                if (_boss.Combat != null) { _boss.Combat.PatternStarted += OnBossPatternStarted; _boss.Combat.AirborneChanged += OnBossAirborneChanged; }
                 if (_motion == null) _motion = new PreviewPlayerMotion(_player, _groundY, _useMapCollision, _playerHalfSize, GetMarkers(),
                     _actor.Definition.JumpHeight, _jumpMilliseconds,
-                    key => _playerAudio?.PlayAnimationSound(key), _stageRoles.IsBoss(_stageId) ? _stage?.MapRoot : null);
-                _input.TryDropThrough = _motion.TryDropThrough;
+                    key => _combatFeedback?.PlayPlayerSound(key), _stageRoles.IsBoss(_stageId) ? _stage?.MapRoot : null);
                 _input.SetModalBlocked(_modalBlocked);
-                _input.JumpAccepted += OnJump;
-                _input.JumpRejected += _motion.OnJumpRejected;
-                _input.InteractPressed += OnInteract;
-                _input.VerticalPressed += OnVertical;
+                // 1) 입력: 이동·구르기를 먼저 구독해 전투 연출(구르기 먼지)보다 앞서 실행되게 합니다.
+                var playerInput = new PlayerInputInstaller(_input, _motion, _actor, _interactor);
+                playerInput.Install();
+                _playerInput = playerInput;
                 ConnectInteraction(catalog);
                 MoveToArrival();
                 // 걷기 표시는 장부방만, 나머지 전투 스테이지는 달리기 표시입니다.
                 _playerSprite = _player.GetComponentInChildren<PreviewPlayerSprite>(true);
                 _playerSprite?.SetLedgeBody(_playerHalfSize);
                 _playerSprite?.SetNonCombatArea(_stageRoles.IsLedger(_stageId));
-                if (_playerSprite != null) { _playerSprite.Footstep -= OnFootstep; _playerSprite.Footstep += OnFootstep; }
                 ConnectCutsceneData();
                 ConnectBossPhaseData();
                 ConnectStageObjects(catalog);
@@ -251,26 +296,26 @@ namespace HumanGhost.Gameplay.Preview
                 if (_savePoint != null) _savePoint.GetComponent<ShrineInteract>().SetActive(_progress.HasActiveShrine(_stageId));
                 ConnectGameLayer(catalog);
                 ConnectDialogues();
-                _actor.RollRequested += OnRoll;
-                _actor.SkillStarted += OnSkillMovement;
                 _player.EnableSkill(catalog.GetTable<Skill>().Get(_skillId), new ContentAccess(_progress.Progress.IsCleared));
                 _player.EnableHerbs(catalog.GetTable<Buff>().Get(_herbBuffId));
                 _actor.ApplyUpgrades(_progress.Upgrades);
                 RestoreCarriedVitals();
+                // 2) 전투 연출·소리: 이동·체력 복원 뒤에 연결해 복원을 피격 소리로 내지 않습니다.
+                // 플레이어 소리 수신 부품은 플레이어에 남는 부품(애니메이션 이벤트 수신자)이라 조립자가 준비해 주입하고, 설치자는 연결만 소유합니다.
+                PlayerAnimationAudio playerAudio = null;
                 if (_audio != null)
                 {
-                    _playerAudio = _player.GetComponent<PlayerAnimationAudio>();
-                    if (_playerAudio == null) _playerAudio = _player.gameObject.AddComponent<PlayerAnimationAudio>();
-                    _playerAudio.Connect(_player, key => { if (_audio != null) _audio.PlayEffect(key); });
-                    // 드라이버 i는 _monsters[i]로 만들었으므로 같은 인덱스의 소리에 실제 발사를 연결합니다. 해제는 드라이버 Dispose.
-                    for (int i = 0; i < _monsters.Length; i++)
-                    {
-                        var monsterAudio = _monsters[i].GetComponent<MonsterAnimationAudio>();
-                        if (monsterAudio == null) continue;
-                        monsterAudio.Connect(_monsters[i], _audio.PlayEffect);
-                        _monsterDrivers[i].ProjectileReleased += monsterAudio.PlayProjectileRelease;
-                    }
+                    playerAudio = _player.GetComponent<PlayerAnimationAudio>();
+                    if (playerAudio == null) playerAudio = _player.gameObject.AddComponent<PlayerAnimationAudio>();
                 }
+                var combatFeedback = new CombatFeedbackInstaller(_speed, _followCamera, _audio, _hitImpactPrefab, _parryImpactPrefab, _rollDustPrefab,
+                    _player, _playerBody, _playerSprite, playerAudio, _boss, _monsters, _monsterDrivers, _bossDriver);
+                combatFeedback.Install();
+                _combatFeedback = combatFeedback;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                // 3) 개발 시험 도구(출시 빌드 제외).
+                InstallEditorTests(catalog);
+#endif
                 _deathRestart = _restartOnDeath ? new PreviewDeathRestart(gameObject.scene.name, _progress,
                     () => _saveSession?.CurrentSnapshot, _stageRoles) : null;
                 // 판정 창이 한 프레임 안에 열리고 닫혀도 열리는 순간 한 번은 접촉을 확인합니다.
@@ -278,7 +323,6 @@ namespace HumanGhost.Gameplay.Preview
                 _subscribed = true;
                 if (_healthDisplay != null) _healthDisplay.Connect(catalog, _healthPrefabs, _actor, _healthAnchorRoot);
                 _playerColor = _playerBody.color;
-                _bossColor = _bossBody.color;
                 RefreshLabels();
                 SetPlayable(false);
                 ConnectProgress();
@@ -287,8 +331,12 @@ namespace HumanGhost.Gameplay.Preview
                 _stage?.Activate();
                 SettleArrival();
                 ApplyWalkableSpans();
-                // 필드 그림·월드 안내까지 MapRoot에 붙은 뒤 막대 순서를 정합니다(같은 호출 안이라 첫 프레임 전입니다).
-                ConnectMonsterVitals();
+                // 4) 적 표시: 필드 그림·월드 안내까지 MapRoot에 붙은 뒤 막대 순서를 정합니다(같은 호출 안이라 첫 프레임 전입니다).
+                var enemyView = new EnemyViewInstaller(_monsters, _playerBody, _stage?.MapRoot, _stageId, _boss, _bossActive, _bossLabel, _bossBody,
+                    _player, _followCamera, _audio, _bossDriver);
+                enemyView.Install();
+                _enemyView = enemyView;
+                enemyView.Refresh();
                 ConnectSaves();
                 _stageNamePending = _textbox != null;
             }
@@ -311,45 +359,24 @@ namespace HumanGhost.Gameplay.Preview
             _stageNamePending = false;
             // 공통 Cleanup은 요청 순서대로 모두 정리한 뒤 실패를 함께 전달합니다.
             var actions = new System.Collections.Generic.List<Action>();
+            // 설치자는 서로 독립이며 각자 자기 구독·객체를 정리합니다. 여기서는 순서만 정합니다.
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            actions.Add(CloseBossTests);
+            actions.Add(() => { var tests = _editorTests; _editorTests = null; tests?.Dispose(); });
 #endif
             actions.Add(DisconnectFields);
-#if UNITY_EDITOR
-            actions.Add(ClearEditorHitDummy);
-            actions.Add(ClearEditorExecutionDummies);
-#endif
-            actions.Add(() => { if (_actor != null) _actor.ParrySucceeded -= OnParrySucceeded; });
-            actions.Add(() => { if (_playerSprite != null) _playerSprite.Footstep -= OnFootstep; });
-            actions.Add(() => { if (_boss != null && _boss.Combat != null) { _boss.Combat.PatternStarted -= OnBossPatternStarted; _boss.Combat.AirborneChanged -= OnBossAirborneChanged; } });
-            actions.Add(() => { var audio = _playerAudio; _playerAudio = null; if (audio != null) audio.Disconnect(); });
-            foreach (MonsterRuntime monster in _monsters)
-                actions.Add(() => { if (monster != null) monster.GetComponent<MonsterAnimationAudio>()?.Disconnect(); });
+            actions.Add(() => { var feedback = _combatFeedback; _combatFeedback = null; feedback?.Dispose(); });
+            actions.Add(() => { var view = _enemyView; _enemyView = null; view?.Dispose(); });
             actions.Add(DisconnectDialogues);
             actions.Add(DisconnectBossPhase);
             actions.Add(DisconnectCutscenes);
             actions.Add(() => { var restart = _deathRestart; _deathRestart = null; restart?.Dispose(); });
             actions.Add(_presentation.Reset);
-            actions.Add(() => { var feedback = _feedback; _feedback = null; feedback?.Dispose(); });
-            actions.Add(() => { var feedback = _parryFeedback; _parryFeedback = null; feedback?.Dispose(); });
             actions.Add(DisconnectSaves);
             actions.Add(() => { if (_data != null) _data.Initialized -= OnDataReady; });
             // 초기화 도중 실패해도 이미 연결한 소비자는 반드시 해제합니다.
             actions.Add(() => _motion?.StopClimbing());
-            actions.Add(() => { if (_input != null)
-            {
-                _input.TryDropThrough = null;
-                _input.JumpAccepted -= OnJump;
-                if (_motion != null) _input.JumpRejected -= _motion.OnJumpRejected;
-                _input.InteractPressed -= OnInteract;
-                _input.VerticalPressed -= OnVertical;
-            } });
-            actions.Add(() => { if (_actor != null)
-            {
-                _actor.RollRequested -= OnRoll;
-                _actor.SkillStarted -= OnSkillMovement;
-                _actor.AttackWindowChanged -= OnPlayerAttackWindowChanged;
-            } });
+            actions.Add(() => { var input = _playerInput; _playerInput = null; input?.Dispose(); });
+            actions.Add(() => { if (_actor != null) _actor.AttackWindowChanged -= OnPlayerAttackWindowChanged; });
             actions.Add(DisconnectInteraction);
             actions.Add(() => { _executingRuntime = null; _actor?.CancelExecution(); });
             actions.Add(DisconnectGameLayer);
@@ -382,55 +409,6 @@ namespace HumanGhost.Gameplay.Preview
             var cleanup = new SubscriptionScope();
             foreach (PreviewMonsterDriver driver in drivers) if (driver != null) cleanup.Add(driver.Dispose);
             cleanup.Dispose();
-        }
-
-        private void ConnectMonsterVitals()
-        {
-            if (_monsters.Length == 0) return;
-            int vitalsOrder = PrepareMonsterVitalsOrder();
-            foreach (MonsterRuntime monster in _monsters)
-            {
-                if (monster.GetComponent<MonsterPoiseView>() != null) continue;
-                monster.gameObject.AddComponent<MonsterPoiseView>()
-                    .Connect(monster, monster.GetComponentInChildren<SpriteRenderer>(true), _playerBody.sprite, vitalsOrder);
-            }
-        }
-
-        // 적 체력·체세 막대의 공통 그리기 순서를 맵 조립 끝(필드 그림·월드 안내 포함)에 한 번 정합니다(맵·스폰 플랫폼은 MapRoot 아래, 몬스터는 밖).
-        // 막대 = max(실루엣 아닌 맵 그림 최대 + 1, 몸 최대 + 20), 채움 = 막대 + 1. 맵 그림 순서는 바꾸지 않습니다.
-        // 앞 가림 실루엣(이름이 Foreground로 시작하는 오브젝트 아래, PreviewParallax 기본 FRONT와 같은 이름 규칙)이 채움 이하이면
-        // 이 맵 인스턴스의 실루엣 그림만 같은 만큼 올려 채움보다 위에 둡니다(실루엣끼리 상대 순서 보존, 원본 프리팹 불변).
-        private int PrepareMonsterVitalsOrder()
-        {
-            int order = short.MinValue;
-            foreach (MonsterRuntime monster in _monsters)
-            {
-                SpriteRenderer body = monster != null ? monster.GetComponentInChildren<SpriteRenderer>(true) : null;
-                if (body != null) order = Math.Max(order, body.sortingOrder + 20);
-            }
-            // 막대가 없는 맵(몬스터 0)은 실루엣 순서도 건드리지 않습니다.
-            if (_stage == null || _monsters.Length == 0) return order;
-            Transform map = _stage.MapRoot;
-            var foreground = new List<Renderer>();
-            int foregroundMin = int.MaxValue, foregroundMax = int.MinValue;
-            foreach (Renderer renderer in map.GetComponentsInChildren<Renderer>(true))
-            {
-                if (renderer.sortingLayerID != _playerBody.sortingLayerID) continue;
-                bool isForeground = false;
-                for (Transform node = renderer.transform; node != map && !isForeground; node = node.parent)
-                    isForeground = node.name.StartsWith("Foreground", StringComparison.Ordinal);
-                if (!isForeground) { order = Math.Max(order, renderer.sortingOrder + 1); continue; }
-                foreground.Add(renderer);
-                foregroundMin = Math.Min(foregroundMin, renderer.sortingOrder);
-                foregroundMax = Math.Max(foregroundMax, renderer.sortingOrder);
-            }
-            if (order >= short.MaxValue)
-                throw new InvalidOperationException($"스테이지 {_stageId}: 적 막대 순서 {order}(채움 +1)가 정렬 순서 범위를 넘습니다.");
-            int shift = foreground.Count == 0 ? 0 : Math.Max(0, order + 2 - foregroundMin);
-            if (shift > 0 && foregroundMax + shift > short.MaxValue)
-                throw new InvalidOperationException($"스테이지 {_stageId}: 앞 가림 실루엣을 막대 위로 올릴 순서 범위가 부족합니다({foregroundMax}+{shift}).");
-            foreach (Renderer renderer in foreground) renderer.sortingOrder += shift;
-            return order;
         }
 
         private void OnPlayerAttackWindowChanged(bool active)
@@ -493,35 +471,20 @@ namespace HumanGhost.Gameplay.Preview
             ApplyAttackWindowSize();
             _attackWindow.transform.localPosition = new Vector3(_facing * (AttackNearEdge + _attackWindow.transform.localScale.x * 0.5f), 0f, 0.1f);
 #if UNITY_EDITOR
-            CheckEditorHitDummy();
+            _editorTests?.CheckEditorHitDummy();
 #endif
             if (!_actor.IsAttackActive) return;
+            // 판정·피해는 여기서 확정하고, 확정 결과만 전투 연출에 넘깁니다.
             if (_bossActive && _attackWindow.bounds.Intersects(BossHurtBounds()))
             {
                 HitOutcome bossOutcome = _actor.TryHitBoss(_bossTargetId, _boss.Actor, _player.HitRandom);
-                if (bossOutcome == HitOutcome.Hit || bossOutcome == HitOutcome.Critical) _audio?.PlayEffect("BOSS_HIT");
-                _feedback?.OnPlayerHit(bossOutcome, null, _boss.transform.position, _actor.Facing);
+                _combatFeedback?.ShowBossHit(bossOutcome, _boss.transform.position, _actor.Facing);
             }
             foreach (PreviewMonsterDriver monster in _monsterDrivers)
             {
                 HitOutcome outcome = monster.CheckPlayerHit();
-                if (_feedback != null)
-                {
-                    SpriteClipEffect impact = monster.HitImpact;
-                    _feedback.OnPlayerHit(outcome, monster.Sprite, monster.Position, _actor.Facing, impact);
-                }
+                _combatFeedback?.ShowHit(outcome, monster.Sprite, monster.Position, _actor.Facing, monster.HitImpact);
             }
-        }
-
-        private void OnJump() => _motion.StartJump();
-
-        private void OnInteract() { if (_interactor != null) _interactor.Press(); else _motion.TryGrab(); }
-
-        // 수직 입력으로 사다리와 턱을 조작합니다. 맵 상호작용은 Interact 입력이 담당합니다.
-        private void OnVertical(int direction)
-        {
-            if (_motion.TryUseLadder(direction)) return;
-            if (_motion.IsHanging) _motion.OnVerticalPressed(direction);
         }
 
         private void OnAdvance() { if (!_leaving && !LoadingScreen.IsActive && (_pause == null || !_pause.IsOpen)) _textbox.Advance(); }
@@ -536,9 +499,8 @@ namespace HumanGhost.Gameplay.Preview
         private void SetGameInputLocked(bool locked)
         {
             _loadingLocked = LoadingScreen.IsActive;
-            _motion?.DiscardBufferedInput();
-            _input.DiscardBufferedInput();
-            _input.SetLocked(locked || _shrineRising || _walkInRoute != null || _bossPhaseRunning || _loadingLocked || _saveLocked || _leaving || _actor.IsDead || (_textbox != null && _textbox.IsOpen) || (_pause != null && _pause.IsOpen));
+            // 잠금 조건은 여러 소유자의 상태를 모은 것이라 조립자가 계산하고, 적용은 입력 설치자가 맡습니다.
+            _playerInput?.ApplyLock(locked || _shrineRising || _walkInRoute != null || _bossPhaseRunning || _loadingLocked || _saveLocked || _leaving || _actor.IsDead || (_textbox != null && _textbox.IsOpen) || (_pause != null && _pause.IsOpen));
             _fields?.SetReady(!_loadingLocked && !_saveLocked && !_leaving);
             RefreshDialogueSkipHint();
         }
@@ -872,8 +834,9 @@ namespace HumanGhost.Gameplay.Preview
             foreach (MonsterRuntime monster in _monsters)
                 ConsiderExecution(monster, monster.Actor, ref runtime, ref target, ref nearest);
 #if UNITY_EDITOR
-            foreach (MonsterRuntime dummy in _editorExecutionDummies)
-                if (dummy != null) ConsiderExecution(dummy, dummy.Actor, ref runtime, ref target, ref nearest);
+            if (_editorTests != null)
+                foreach (MonsterRuntime dummy in _editorTests.ExecutionDummies)
+                    if (dummy != null) ConsiderExecution(dummy, dummy.Actor, ref runtime, ref target, ref nearest);
 #endif
             return target;
         }
@@ -909,7 +872,7 @@ namespace HumanGhost.Gameplay.Preview
             if (!_actor.TryExecute(target, true)) return false;
             _executingRuntime = runtime;
             _executionRemainingMilliseconds = duration;
-            _feedback?.OnExecute();
+            _combatFeedback?.ShowExecute();
             return true;
         }
 
@@ -926,17 +889,11 @@ namespace HumanGhost.Gameplay.Preview
             _combat = new CombatPresence(_combatHoldMilliseconds);
             PlayStageMusic();
             _lastHealth = _actor.Health;
-            _feedback?.Dispose();
-            _feedback = new PreviewCombatFeedback(_speed, _followCamera, _audio, _hitImpactPrefab);
-            _parryFeedback?.Dispose();
-            _parryFeedback = new PreviewParryFeedback(_speed, _followCamera, _audio, _parryImpactPrefab);
             if (_bossDriver != null)
             {
                 _bossDriver.PlayerHit += OnBossHitPlayer;
                 _bossDriver.HitResolving += OnBossHitResolving;
-                _bossDriver.PlayerDodged += OnPlayerDodged;
             }
-            foreach (PreviewMonsterDriver driver in _monsterDrivers) driver.PlayerDodged += OnPlayerDodged;
             if (_hud != null)
             {
                 CanvasGroup healthGroup = null;
@@ -965,10 +922,7 @@ namespace HumanGhost.Gameplay.Preview
             {
                 _bossDriver.PlayerHit -= OnBossHitPlayer;
                 _bossDriver.HitResolving -= OnBossHitResolving;
-                _bossDriver.PlayerDodged -= OnPlayerDodged;
             }
-            foreach (PreviewMonsterDriver driver in _monsterDrivers)
-                if (driver != null) driver.PlayerDodged -= OnPlayerDodged;
             if (_actor != null)
             {
                 _actor.HealthChanged -= OnGameLayerHealthChanged;
@@ -989,14 +943,12 @@ namespace HumanGhost.Gameplay.Preview
             if (direction == 0) direction = combat.Facing;
             _motion.StartKnockback(direction, ResolveFieldKnockbackDistance(_player, reaction.KnockbackDistance), reaction.KnockbackTime);
         }
-        private void OnPlayerDodged() => _playerAudio?.PlayAnimationSound("PLAYER_BACK_EVADE");
-
         private void OnGameLayerHealthChanged(int health)
         {
             if (health >= _lastHealth) { _lastHealth = health; return; }
             _lastHealth = health;
             _combat?.Engage();
-            _feedback?.OnPlayerDamaged(_bossHitThisFrame, _bossHitThisFrame && (_boss.Combat.CurrentReaction?.DownTime ?? 0) > 0, _playerBody);
+            _combatFeedback?.ShowPlayerDamaged(_bossHitThisFrame, _bossHitThisFrame && (_boss.Combat.CurrentReaction?.DownTime ?? 0) > 0);
             _bossHitThisFrame = false;
             if (_hud != null) _hud.FlashDamage();
         }
@@ -1060,7 +1012,7 @@ namespace HumanGhost.Gameplay.Preview
             StepStageClear();
             StepSavePoint();
             _gates?.Step(_actor, _attackWindow.bounds, _playerBody.bounds, ShowGateHint);
-            _feedback?.Step(Time.unscaledDeltaTime);
+            _combatFeedback?.Step(Time.unscaledDeltaTime);
         }
 
         private void ShowGateHint() { if (_textbox != null) _textbox.ShowObjective("결박이 길을 막고 있다. Z(결박 가르기)로 베어 내자"); }
@@ -1139,26 +1091,17 @@ namespace HumanGhost.Gameplay.Preview
             return arrivals[0];
         }
 
-        private void OnRoll(int direction, int distance, int duration)
-        {
-            _motion.StartRoll(direction, distance, duration);
-            if (duration > 0) _feedback?.ShowRollDust(_rollDustPrefab, _playerBody, direction);
-        }
-
-        private void OnSkillMovement(int direction, int distance, int duration)
-            => _motion.StartRoll(direction, distance, duration);
-
         private void LateUpdate()
         {
             _gameElapsedMilliseconds = _gameClock.AdvanceFrame(Time.deltaTime);
             _realElapsedMilliseconds = _realClock.AdvanceFrame(Time.unscaledDeltaTime);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_subscribed && TestFeatureGate.IsEnabled) StepBossTests();
+            if (_subscribed && TestFeatureGate.IsEnabled) _editorTests?.StepBossTests();
 #endif
             if (_actor != null && _actor.CurrentState == StateKey.Execute) StepExecution(0);
             FlushMonsterRewards();
             ApplyPendingProgress();
-            _parryFeedback?.Step(Time.unscaledDeltaTime);
+            _combatFeedback?.StepParry(Time.unscaledDeltaTime);
             // 도착 준비 후에도 로딩 화면이 닫힐 때까지 이동·출구 판정을 재개하지 않습니다.
             if (_subscribed && _loadingLocked != LoadingScreen.IsActive) SetGameInputLocked(false);
             StepShrineClose();
@@ -1180,8 +1123,6 @@ namespace HumanGhost.Gameplay.Preview
             _facing = _actor.Facing;
             _deathRestart?.Step(_actor, Time.deltaTime);
             StepExecution(_gameElapsedMilliseconds);
-            // 암전 중 입력은 받지 않습니다(O09).
-            if (_input.enabled == PreviewScreenFade.IsActive) _input.enabled = !PreviewScreenFade.IsActive;
             // 몹 이동 한계는 Inspector tile_x100 정수에서 바로 정수 좌표로 바꿉니다.
             long stageHalfWidth = IntegerPosition.FromData(_stageHalfWidthUnits);
             long combatMin = _useMapCollision ? IntegerPosition.FromData(_combatMinUnits) : -stageHalfWidth;
@@ -1192,7 +1133,8 @@ namespace HumanGhost.Gameplay.Preview
             // 출구가 잠겨 있어도 맵 밖으로 나가 떨어지지 않게 맵 끝에서 막습니다.
             float moveMin = _stage != null ? _stage.Area.min.x + _playerHalfSize.x : _useMapCollision ? float.NegativeInfinity : -stageHalfWidthWorld;
             float moveMax = _stage != null ? _stage.Area.max.x - _playerHalfSize.x : _useMapCollision ? float.PositiveInfinity : stageHalfWidthWorld;
-            _motion.SetVerticalInput(_input.VerticalDirection);
+            // 암전 중 입력 차단(O09)과 수직 입력 전달은 입력 설치자가 맡습니다.
+            _playerInput?.Step();
             _motion.Move(Time.deltaTime, moveMin, moveMax);
             _attackWindow.enabled = _actor.IsAttackActive;
             // 몬스터 이동 후 플레이어 판정을 확인합니다(기존 순서 유지).
@@ -1208,7 +1150,9 @@ namespace HumanGhost.Gameplay.Preview
             CheckPlayerHits();
             FlushMonsterRewards();
             ApplyPendingProgress();
-            HandlePreviewKeys();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _editorTests?.HandleHotkeys();
+#endif
             RefreshLabels();
             StepGameLayer();
         }
@@ -1224,22 +1168,10 @@ namespace HumanGhost.Gameplay.Preview
             { _actor.CompleteExecution(_restorePoiseAfterPreviewExecution); _executingRuntime = null; }
         }
 
-        private void HandlePreviewKeys()
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard == null || !TestFeatureGate.IsEnabled) return;
-            if (keyboard.hKey.wasPressedThisFrame)
-                { if (_bossActive) _actor.ReceiveHit(CombatMath.Damage(_boss.Actor.Definition, _actor.CombatStats, 0, false)); }
-#endif
-        }
-
         private void RefreshLabels()
         {
             _presentation.RefreshPlayer(_actor, _playerLabel, _playerBody, _playerColor);
-            if (!_bossActive) return;
-            _presentation.RefreshBoss(_boss.Actor, _bossLabel, _bossBody, _bossColor);
-            if (_boss.Combat != null && _boss.Combat.IsAttacking) PreviewPresentation.SetColor(_bossBody, new Color(1f, 0.2f, 0.2f));
+            _enemyView?.Refresh();
         }
 
         // 상태 식별자와 동작은 유지하고 화면 표시만 번역합니다.

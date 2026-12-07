@@ -41,6 +41,7 @@ internal static class Program
             ExecutionRewardChecks.Run(definition, Check);
             _checks += HealthDisplayChecks.Run(definition);
             _checks += NotificationChecks.Run(definition);
+            InstallerLifetimeChecks.Run(Check);
             _checks += ContentAccessChecks.Run();
             TitleMenuChecks.Run(Check);
             MovementPatternChecks.Run(definition, Check);

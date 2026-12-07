@@ -57,5 +57,15 @@ namespace HumanGhost.Gameplay.Preview
             fill.transform.localScale = new Vector3(_width * ratio / size.x / scale.x, height / size.y / scale.y, 1f);
         }
         private void OnDisable() { if (_root != null) _root.gameObject.SetActive(false); }
+        // 연결 때 만든 막대 묶음을 제거하고 대상을 놓습니다. 연결한 쪽이 해제할 때 부릅니다.
+        public void Disconnect()
+        {
+            Transform root = _root;
+            _root = null; _monster = null; _body = null;
+            if (root == null) return;
+            root.gameObject.SetActive(false);
+            if (Application.isPlaying) Destroy(root.gameObject);
+            else DestroyImmediate(root.gameObject);
+        }
     }
 }

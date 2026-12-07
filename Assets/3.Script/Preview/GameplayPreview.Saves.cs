@@ -226,7 +226,7 @@ namespace HumanGhost.Gameplay.Preview
                     if (_shrinePrefab == null || (_shrineScreen != null && _shrineScreen.IsOpen))
                     {
                         _player.NotifyPresentationCue(_shrinePrefab == null ? "Save" : "Pray");
-                        _playerAudio?.PlayAnimationSound("PLAYER_SAVE");
+                        _combatFeedback?.PlayPlayerSound("PLAYER_SAVE");
                     }
                 }
             }

@@ -48,8 +48,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw '엔진 모듈 참조 컴파일에 실패했습니다.' }
         # Unity 의존성을 실행하지 않고 DLL 메타데이터로 테스트 전용 코드의 포함 여부를 확인합니다.
         $includeTests = $env:DefineConstants -match 'UNITY_EDITOR|DEVELOPMENT_BUILD'
-        $testTypes = @('ManualSaveHost', 'DemoResetHost', 'TitleSaveSelection', 'SaveSlotScreen', 'DataLoadViewer')
+        $testTypes = @('ManualSaveHost', 'DemoResetHost', 'TitleSaveSelection', 'SaveSlotScreen', 'DataLoadViewer', 'EditorTestInstaller')
         $testMethods = @('StepBossTests', 'CaptureFeedbackQa', 'CloseBossTests', 'DrawAggroTests', 'ClearAggroTests', 'RunAggroTest')
+        # 시험 메서드는 조립자(GameplayPreview)와 개발 시험 설치자(EditorTestInstaller) 어느 쪽에도 출시 빌드에 남으면 안 됩니다.
+        $testMethodOwners = @('GameplayPreview', 'EditorTestInstaller')
         $assemblyPath = Join-Path $compileRoot 'bin/Debug/net10.0/Assembly-CSharp.dll'
         $typeNames = [Collections.Generic.HashSet[string]]::new()
         $methodNames = [Collections.Generic.HashSet[string]]::new()
@@ -63,7 +65,7 @@ try {
                 foreach ($handle in $metadata.TypeDefinitions) {
                     $definition = $metadata.GetTypeDefinition($handle)
                     [void]$typeNames.Add($metadata.GetString($definition.Name))
-                    if ($metadata.GetString($definition.Name) -eq 'GameplayPreview') {
+                    if ($testMethodOwners -contains $metadata.GetString($definition.Name)) {
                         foreach ($method in $definition.GetMethods()) {
                             [void]$methodNames.Add($metadata.GetString($metadata.GetMethodDefinition($method).Name))
                         }
@@ -93,7 +95,7 @@ foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
     TypeDefinition definition = metadata.GetTypeDefinition(handle);
     string name = metadata.GetString(definition.Name);
     Console.WriteLine("T:" + name);
-    if (name != "GameplayPreview") continue;
+    if (name != "GameplayPreview" && name != "EditorTestInstaller") continue;
     foreach (MethodDefinitionHandle method in definition.GetMethods())
         Console.WriteLine("M:" + metadata.GetString(metadata.GetMethodDefinition(method).Name));
 }
@@ -112,6 +114,13 @@ foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
             if ($methodNames.Contains($name) -ne $includeTests) { throw "개발 시험 메서드의 빌드 포함 조건이 잘못됐습니다: $name" }
         }
         Write-Host "DLL 테스트 기능 포함 검사 통과: 포함=$includeTests (타입 $($testTypes.Count)개·시험 메서드 $($testMethods.Count)개)"
+        # 편집기 전용 검증 진입점은 UNITY_EDITOR일 때만 있어야 합니다(DEVELOPMENT_BUILD 단독·출시 빌드 제외).
+        $includeEditor = $env:DefineConstants -match 'UNITY_EDITOR'
+        $editorTypes = @('PreviewInstallerVerification', 'PreviewInstallerPlayQa')
+        foreach ($name in $editorTypes) {
+            if ($typeNames.Contains($name) -ne $includeEditor) { throw "편집기 전용 검증 기능의 빌드 포함 조건이 잘못됐습니다: $name" }
+        }
+        Write-Host "DLL 편집기 전용 검증 포함 검사 통과: 포함=$includeEditor (타입 $($editorTypes.Count)개)"
         Write-Host '엔진 모듈을 참조한 코드 컴파일을 통과했습니다. 실제 플레이·빌드 확인은 별도로 필요합니다.'
     }
     $exitCode = 0
