@@ -1,8 +1,8 @@
 # GameplayPreview 기능 분할·재연결 검증 보고
 
-2026-12-07 · 기준 `NYM/Work` / `9c5d736` · Unity `6000.3.30f1`
+2026-12-07 · 최초 분할 기준 `NYM/Work` / `9c5d736` → 분할 반영 `Develop` / `7478b4b` · Unity `6000.3.30f1`
 
-**입력·전투 연출·적 표시·개발 시험 도구를 4개 설치자로 분리하고 재연결했다. 자동 검사와 대표 Play 회귀 검증을 통과했다. 커밋·푸시는 실행하지 않았다.**
+**입력·전투 연출·적 표시·개발 시험 도구의 4설치자 분할은 `7478b4b`에 반영됐다. 후속 명시 호출·수명 점검에서 발견한 종료 후 데이터 준비 콜백 오류를 보완하고 재검증했다. 1~7절은 최초 분할 결과, 8절은 이번 후속 결과다.**
 
 ## 목차
 
@@ -13,6 +13,7 @@
 5. 검증 결과
 6. 변경 파일·재검증 방법
 7. 검증 범위와 후속 사항
+8. 어댑터별 명시 호출·수명 점검 및 복원 수명 오류 보완
 
 ## 1. 적용 범위
 
@@ -137,4 +138,75 @@ Unity에서 Play를 끈 뒤 **인귀→검증→조립 설치자 수명 검사**
 
 기존 저장·씬·데이터 모듈의 제작 기여는 기존 담당 범위를 따른다. 이번 작업 실적은 설치자 분리·연결 보완·검사 추가·실행 검증·문서화로 한정한다.
 
-**현재 커밋·푸시 전 상태다. 검토 후 설치자 코드·검사·신규 meta·옛 partial 삭제·관련 문서를 한 변경으로 반영하면 된다.**
+최초 분할은 사용자 커밋 `7478b4b`로 반영됐다. 이후 사용자의 후속 검증·커밋·푸시 요청에 따른 수정과 검증은 다음 절에 기록한다.
+
+## 8. 어댑터별 명시 호출·수명 점검 및 복원 수명 오류 보완
+
+추가 점검 기준은 `Develop`의 분할 반영 커밋 `7478b4b`다. 아래 결과는 해당 커밋 이후 재검사한 내용이다. 범위는 네 설치자와 직접 연결된 입력·소리·적/보스 표시 어댑터다. 프로젝트의 모든 어댑터를 전수 검사했다는 의미는 아니다.
+
+### 8.1 명시 호출 경로
+
+네 설치자는 `MonoBehaviour`가 아닌 일반 C# 객체다. Unity가 설치자의 `Install`·`Step`·`Dispose`를 자동 호출하지 않는다. [GameplayPreview](../../Assets/3.Script/Preview/GameplayPreview.cs)가 생성·주입·호출·해제를 맡는다.
+
+| 설치자 | 설치·실행 호출자 | 종료 |
+| --- | --- | --- |
+| `PlayerInputInstaller` | `OnDataReady` → 생성/`Install`, `SetGameInputLocked` → `ApplyLock`, `LateUpdate` → `Step` | `ReleaseLifetime` → `Dispose` |
+| `CombatFeedbackInstaller` | `OnDataReady` → 생성/`Install`, 명중·처형·피격 경로 → `ShowHit`/`ShowBossHit`/`ShowExecute`/`ShowPlayerDamaged`, `StepGameLayer` → `Step`, `LateUpdate` 앞부분 → `StepParry`, 저장 표시 연결 → `PlayPlayerSound` | `ReleaseLifetime` → `Dispose` |
+| `EnemyViewInstaller` | 필드 준비 후 생성/`Install`, `RefreshLabels` → `Refresh`, 보스 페이즈 경로 → `FlashBossTransition` | `ReleaseLifetime` → `Dispose` |
+| `EditorTestInstaller` | `InstallEditorTests` → 생성/`Install`, `OnGUI` → `DrawGui`, `LateUpdate` → `StepBossTests`/`HandleHotkeys`, 기존 공개 시험 API → 설치자 메서드 | `ReleaseLifetime` → `Dispose` |
+
+설치자 간 직접 참조는 없다. 운영 설치자는 주입된 객체와 해당 자식 범위에서 참조를 얻는다. 편집기 전용 QA의 씬 검색·리플렉션은 운영 의존성 획득 경로와 구분한다.
+
+### 8.2 명시 연결과 Unity 콜백의 구분
+
+| 대상 | 명시적 연결 | Unity가 담당하는 실행·수명 |
+| --- | --- | --- |
+| `PlayerLocomotionInput` | `PlayerRuntime.Initialize`, 입력 설치자의 상위 이벤트 연결·잠금 | `OnEnable`/`OnDisable`에서 원본 InputAction 구독·해제, `Update`에서 입력 처리, `OnDestroy`에서 복제 InputActionAsset 파괴·패링 입력 정리 |
+| `PlayerAnimationAudio` / `MonsterAnimationAudio` | 전투 연출 설치자의 `Connect`/`Disconnect` | 활성화·비활성화에 따른 actor 구독, 몬스터 `LateUpdate`의 걷기음 처리 |
+| `MonsterPoiseView` | 적 표시 설치자의 `Connect`/`Disconnect` | `LateUpdate` 표시 갱신·비활성화 처리 |
+| `BossPhaseTwoView` / `BossChainView` | 적 표시 설치자의 카메라·대상·걷기음·표시 연결 | `LateUpdate` 렌더, 비활성화 시 숨김. 사슬이 만든 mesh/material은 `OnDestroy`에서 정리 |
+
+따라서 **설치자 호출은 명시적이고, 빌려 쓰는 MonoBehaviour의 Unity 콜백은 유지된다.** 플레이어·보스 프리팹의 기존 컴포넌트를 설치자가 임의로 파괴하지 않는다.
+
+실제 수명 경계 검사 결과:
+
+| 경계 | 관찰 결과 |
+| --- | --- |
+| `GameplayPreview.enabled = false` | 네 설치자 참조 없음. 점프·상호작용·구르기·패링 및 보스 패턴 연출 구독 0. 소리 수신 컴포넌트는 남지만 재생 함수·구독 수명은 해제 |
+| 같은 시점의 플레이어 입력 | 플레이어 객체가 살아 있으므로 원본 입력 구독과 복제 입력 자산은 유지. 게임 입력 잠금 `true`. 호스트 해제와 플레이어 파괴는 서로 다른 경계 |
+| 플레이어 GameObject 비활성화 | 원본 입력 구독 `false`, 복제 입력 자산은 존재하되 `enabled = false` |
+| 맵 → 타이틀 | 이전 플레이어·입력 컴포넌트·복제 입력 자산 모두 파괴. 맵 조립자 잔류 0. 파괴 전 보관한 데이터 준비 콜백 재호출도 예외·재생성 없음 |
+
+활성 상태의 `RollRequested = 2`는 입력 이동·구르기 먼지 두 소비자다. 보스 `PatternStarted = 2`는 드라이버 소유 페이즈 선택기·패턴 소리, `AirborneChanged = 2`는 드라이버·소리 소비자다. 서로 다른 정상 소비자를 중복 연결 오류로 세지 않았다. 해제·재연결 전후 소유자와 개수를 함께 확인했다.
+
+### 8.3 재현한 오류와 수정
+
+사용자가 전달한 `RequireSaveRuntime`의 **“게임 상태 복원 대상의 준비 수명이 끝났습니다”** 예외는 이번 수명 경계 검사에서 재현한 오류다. 저장 검증을 완화하지 않고, 종료된 데이터 준비 통지가 조립을 다시 시작하는 경로를 수정했다.
+
+1. `DataReadyNotification.Publish`는 소비자 호출 목록을 미리 복사한다.
+2. 앞 소비자가 조립자를 끄면 `OnDisable`이 기존 연결을 해제한다.
+3. 복사된 옛 `OnDataReady`는 단순 구독 해제만으로 취소되지 않는다. 기존에는 `_subscribed = false`를 보고 다시 설치를 시작했다.
+4. 비활성 조립자의 저장 준비 검사가 이를 거부했다. 이미 비활성 상태이므로 다시 `enabled = false`로 설정해도 `OnDisable`이 재호출되지 않는 부분 정리 위험도 있었다.
+
+수정은 제품 코드 한 파일과 편집기 QA 한 파일로 한정했다.
+
+- `GameplayPreview.cs`: 활성 수명마다 `_dataScope` 생성 → `Guard`로 준비 콜백 감싸기 → 동기 즉시 통지 전에 소유 기록 → 종료 시 해당 수명을 가장 먼저 폐기. 콜백 입구에서 파괴·비활성·준비 완료 상태 검사. 초기화 실패 시 이미 꺼진 호스트도 공통 `ReleaseLifetime`으로 정리.
+- [PreviewInstallerPlayQa.cs](../../Assets/3.Script/Preview/PreviewInstallerPlayQa.cs): 격리 저장소에서만 실행하는 `CheckLateDataReady()` 추가. 실제 통지 발행기로 종료 뒤 옛 콜백, 재활성화 뒤 옛 콜백, 현재 처리기 1개를 검사.
+
+기존 `RequireSaveRuntime`·저장 준비 계약·데이터 발행기·수치·공급 파일은 변경하지 않았다. 코드·QA 수정은 Claude Code, 연결 감사·실행 검증·문서·Git 처리는 GPT가 담당했다. 기존 저장·씬·데이터 모듈의 제작 기여는 기존 담당자에게 있다.
+
+### 8.4 수정 후 재검증
+
+| 검사 | 결과 |
+| --- | --- |
+| 공식 검사 재실행 | 데이터 **14,644**, 코어 **2,482** 통과 |
+| 출시·`DEVELOPMENT_BUILD`·`UNITY_EDITOR` 조건 컴파일 | 모두 통과, 경고 0·오류 0. 시험 타입·메서드 포함 조건 통과 |
+| Unity 설치자 실물 검사 재실행 | `PREVIEW_INSTALLER_COMPLETE: 38` |
+| 늦은 준비 통지 회귀 | 시작맵 8001 1회·보스방 8004 2회 모두 `LATE_DATA_READY_PASS` |
+| 옛 입력·패링 콜백 | 폐기된 수명 호출은 무시. 현재 점프·패링 연결 각각 1개 유지 |
+| 입력 소유 객체 종료 | 플레이어 비활성화 → 입력 해제. 타이틀 전환 → 복제 자산 파괴·옛 데이터 콜백 무해 확인 |
+| 호환성 재비교 | 직렬화 필드 **63개**, 공개 메서드 **26개** 이름·형식·시그니처 동일 |
+| 사용자 저장·설정 보존 | 기존 JSON **102개**, 파일 수·SHA256 변경 0 |
+| 최종 에디터 | `Title` / Edit / 씬 미수정 / 오류 0·경고 0 |
+
+새 회귀 검사는 데이터 준비된 Title의 Play에서 `UseIsolatedSaves`로 게임 저장 경로 밖 폴더를 연결하고, 맵을 직접 불러온 뒤 `CheckLateDataReady()`로 실행한다. 실제 사용자 저장소에서는 실행을 거부한다. 검사 성공 후 호스트는 다시 활성화된다. 일반 설치자 검사와 마찬가지로 제어된 수명 검사이며 장시간 메모리·성능 측정 결과로 해석하지 않는다.

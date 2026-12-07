@@ -230,15 +230,24 @@ namespace HumanGhost.Gameplay.Preview
                 enabled = false;
                 return;
             }
-            _data.Initialized += OnDataReady;
-            if (_data.Data != null) OnDataReady(_data.Data);
+            // 데이터 준비 구독은 이번 활성 수명에만 유효합니다. 발행자가 호출 목록을 미리 복사하므로(DataReadyNotification)
+            // 해제 뒤 이미 복사된 처리기도 Guard로 막습니다. 즉시 호출 전에 소유를 기록해 재진입 해제가 이 수명을 놓치지 않게 합니다.
+            var dataScope = new SubscriptionScope();
+            _dataScope = dataScope;
+            GameDataInitializer data = _data;
+            Action<IReadOnlyDataCatalog> ready = dataScope.Guard<IReadOnlyDataCatalog>(OnDataReady);
+            dataScope.Add(() => data.Initialized -= ready);
+            data.Initialized += ready;
+            if (data.Data != null) ready(data.Data);
         }
 
         private GameProgressState _progress;
+        private SubscriptionScope _dataScope;
 
         private void OnDataReady(IReadOnlyDataCatalog catalog)
         {
-            if (_subscribed) return;
+            // 파괴·비활성 조립자는 준비를 시작하지 않습니다(복사된 오래된 통지 방어). 중복 준비는 _subscribed가 막습니다.
+            if (this == null || !isActiveAndEnabled || _subscribed) return;
             try
             {
                 if (_player.Actor == null)
@@ -348,17 +357,28 @@ namespace HumanGhost.Gameplay.Preview
                     if (_shrineModalBinding != null) _shrineModalBinding.Report(error, this, "맵 준비 실패");
                     else Debug.LogException(error, this);
                 }
-                finally { enabled = false; }
+                finally
+                {
+                    // 준비 도중 조립자가 이미 꺼졌으면 enabled=false가 OnDisable을 다시 부르지 않으므로,
+                    // 그 사이 만든 설치자·구독이 남지 않게 같은 정리를 직접 수행합니다(정리는 반복 호출에 안전).
+                    bool active = isActiveAndEnabled;
+                    enabled = false;
+                    if (!active) ReleaseLifetime();
+                }
             }
         }
 
-        private void OnDisable()
+        private void OnDisable() => ReleaseLifetime();
+
+        private void ReleaseLifetime()
         {
             // 새 명령을 먼저 막고, 한 종료 실패에도 나머지 소유 수명을 모두 정리합니다.
             _subscribed = false;
             _stageNamePending = false;
             // 공통 Cleanup은 요청 순서대로 모두 정리한 뒤 실패를 함께 전달합니다.
             var actions = new System.Collections.Generic.List<Action>();
+            // 데이터 준비 통지를 가장 먼저 끊습니다. 이후 정리 중 발생하는 통지·복사된 오래된 처리기가 준비를 다시 시작하지 못합니다.
+            actions.Add(() => { var dataScope = _dataScope; _dataScope = null; dataScope?.Dispose(); });
             // 설치자는 서로 독립이며 각자 자기 구독·객체를 정리합니다. 여기서는 순서만 정합니다.
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             actions.Add(() => { var tests = _editorTests; _editorTests = null; tests?.Dispose(); });
@@ -372,7 +392,6 @@ namespace HumanGhost.Gameplay.Preview
             actions.Add(() => { var restart = _deathRestart; _deathRestart = null; restart?.Dispose(); });
             actions.Add(_presentation.Reset);
             actions.Add(DisconnectSaves);
-            actions.Add(() => { if (_data != null) _data.Initialized -= OnDataReady; });
             // 초기화 도중 실패해도 이미 연결한 소비자는 반드시 해제합니다.
             actions.Add(() => _motion?.StopClimbing());
             actions.Add(() => { var input = _playerInput; _playerInput = null; input?.Dispose(); });

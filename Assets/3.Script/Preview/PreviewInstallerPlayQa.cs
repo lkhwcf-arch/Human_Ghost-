@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using HumanGhost.Data.Definitions;
 using HumanGhost.Data.Infrastructure;
+using HumanGhost.Data.Storage;
 using HumanGhost.Gameplay.Adapters;
 using UnityEngine;
 
@@ -97,6 +98,65 @@ namespace HumanGhost.Gameplay.Preview
                 " execution=" + transforms.Count(node => node.name == "ExecutionTestHusugwiScope" || node.name == "ExecutionTestJigegwiScope") +
                 " activeEffects=" + UnityEngine.Object.FindObjectsByType<Presentation.SpriteClipEffect>(FindObjectsSortMode.None).Count(effect => effect.isActiveAndEnabled));
             return report.ToString();
+        }
+
+        // 늦은 데이터 준비 통지 회귀 검사(격리 저장소 Play 전용). 실제 DataReadyNotification.Publish로
+        // ① 앞 소비자가 조립자를 끈 뒤 복사된 조립자 처리기가 불려도 준비·설치자·구독이 되살아나지 않는지,
+        // ② 다시 켠 뒤 예전에 복사한 처리기를 불러도 무시되고 콜백이 중복되지 않는지 확인합니다. 실패하면 예외를 던집니다.
+        public static string CheckLateDataReady()
+        {
+            if (!Application.isPlaying) throw new InvalidOperationException("Play 중에 호출해 주세요.");
+            object store = GameSaveContext.Current?.Store;
+            string directory = Field(store, "_directory") as string;
+            if (directory == null || Path.GetFullPath(directory).StartsWith(Path.GetFullPath(Application.persistentDataPath), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("UseIsolatedSaves로 격리 저장소를 연결한 뒤 실행해 주세요.");
+            GameplayPreview preview = Find();
+            var data = Field(preview, "_data") as GameDataInitializer;
+            if (preview == null || data == null || data.Data == null || !preview.IsReady || !preview.isActiveAndEnabled)
+                throw new InvalidOperationException("준비 완료된 활성 GameplayPreview에서 실행해 주세요.");
+            object input = Field(preview, "_input");
+            PlayerActor actor = preview.Player.Actor;
+            var errors = new System.Collections.Generic.List<string>();
+            Action<string, Exception> report = (name, error) => errors.Add(name + ": " + error.Message);
+            void Require(bool result, string message) { if (!result) throw new InvalidOperationException("LATE_DATA_READY_FAIL: " + message + "\n" + Capture()); }
+            Action<IReadOnlyDataCatalog> FindHandler()
+            {
+                var handlers = ((Field(data, "Initialized") as Delegate)?.GetInvocationList() ?? Array.Empty<Delegate>())
+                    .Where(handler => IsPreviewReadyHandler(handler, preview)).ToArray();
+                Require(handlers.Length == 1, "조립자 데이터 준비 처리기 수 " + handlers.Length + " (기대 1)");
+                return (Action<IReadOnlyDataCatalog>)handlers[0];
+            }
+
+            Action<IReadOnlyDataCatalog> cached = FindHandler();
+            Action<IReadOnlyDataCatalog> stopFirst = catalog => preview.enabled = false;
+            DataReadyNotification.Publish((Action<IReadOnlyDataCatalog>)Delegate.Combine(stopFirst, cached), data.Data, report);
+            Require(errors.Count == 0, "소비자 오류 " + string.Join(" | ", errors));
+            Require(!preview.enabled && !preview.IsReady, "꺼진 조립자가 다시 준비됨");
+            Require(Field(preview, "_playerInput") == null && Field(preview, "_combatFeedback") == null && Field(preview, "_enemyView") == null &&
+                Field(preview, "_editorTests") == null, "꺼진 조립자에 설치자가 다시 생김");
+            Require(Count(input, "JumpAccepted") == 0 && Count(actor, "RollRequested") == 0 && Count(actor, "ParrySucceeded") == 0,
+                "꺼진 조립자의 입력·전투 구독이 되살아남");
+            string disabled = Capture();
+
+            preview.enabled = true;
+            Require(preview.IsReady, "다시 켠 뒤 준비되지 않음");
+            int jump = Count(input, "JumpAccepted"), roll = Count(actor, "RollRequested"), parry = Count(actor, "ParrySucceeded");
+            Require(jump == 1 && parry == 1, "다시 켠 뒤 입력·패링 구독 수 " + jump + "/" + parry + " (기대 1/1)");
+            DataReadyNotification.Publish(cached, data.Data, report);
+            Require(errors.Count == 0 && preview.IsReady && preview.isActiveAndEnabled, "예전 처리기 호출이 현재 수명에 영향");
+            Require(Count(input, "JumpAccepted") == jump && Count(actor, "RollRequested") == roll && Count(actor, "ParrySucceeded") == parry,
+                "예전 처리기 호출로 콜백 중복");
+            FindHandler();
+            return "LATE_DATA_READY_PASS\n[꺼진 뒤]\n" + disabled + "[다시 켠 뒤]\n" + Capture();
+        }
+
+        // 현재 수명 처리기(Guard 감싼 OnDataReady) 또는 이전 형식의 직접 메서드 처리기를 찾습니다.
+        private static bool IsPreviewReadyHandler(Delegate handler, GameplayPreview preview)
+        {
+            bool Direct(Delegate candidate) => candidate != null && ReferenceEquals(candidate.Target, preview) && candidate.Method.Name == "OnDataReady";
+            if (Direct(handler)) return true;
+            object closure = handler.Target;
+            return closure != null && closure.GetType().GetFields(_flags).Any(field => Direct(field.GetValue(closure) as Delegate));
         }
 
         private static string State(object owner, string field)
