@@ -11,15 +11,24 @@ namespace HumanGhost.Data.Infrastructure
         public static async Task<DataCatalog> LoadCsvAsync(BootstrapTableLoader loader, DataCatalog catalog, CancellationToken token)
         {
             await loader.LoadCsvAsync<UnitStat>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<Ability>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<AreaRule>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<BloodMemory>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<BossSkill>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<BossSkillHit>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Buff>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<Condition>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<ConditionSet>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<CorruptionStep>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Currency>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Cutscene>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<CutsceneStep>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Dialogue>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<DialogueChoice>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<Effect>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<EffectSet>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<EnumDefinition>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<EventRule>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<ExecuteReward>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<FieldObject>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<FieldObjectPlacement>(catalog, row => row.ID, token);
@@ -34,6 +43,7 @@ namespace HumanGhost.Data.Infrastructure
             await loader.LoadCsvAsync<PlayerLevel>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Popup>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Skill>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<SoulEquip>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Sound>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Stage>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<StageExit>(catalog, row => row.ID, token);
