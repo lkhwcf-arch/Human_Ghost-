@@ -48,9 +48,26 @@ public static class PlayerNewSpineBuilder {
 		void Walk(Transform t) { if (BoneMap.ContainsKey(t.name)) bones.Add(t); foreach (Transform c in t) Walk(c); }
 		Walk(motion);
 
-		// IK 자식 본(shin)은 x축이 다음 관절을 향해야 2본 IK가 정상 동작
+		// 상체는 수평 어깨 컨트롤 아래 재구성. 원본 그림은 바인드 좌표를 다시 계산해 유지.
+		var original = new Dictionary<string, Vector3>();
+		foreach (var t in bones) original[t.name] = motion.InverseTransformPoint(t.position) * U;
+		var position = new Dictionary<string, Vector3>(original);
+		var shoulderCenter = (original["Shoulder_ScreenLeft"] + original["Shoulder_ScreenRight"]) * 0.5f;
+		position["ctrl_shoulders"] = shoulderCenter;
+		foreach (var side in new[] { "Shoulder_ScreenLeft", "Shoulder_ScreenRight" }) {
+			var p = position[side]; p.y = shoulderCenter.y; position[side] = p;
+		}
+		position["shoulder_B"] = position["Shoulder_ScreenLeft"];
+		// IK 정강이·팔 관절의 +X축을 다음 관절에 맞춤. 손목은 전완 축을 기준으로 사용.
 		var rot = new Dictionary<string, float>();
-		foreach (var t in bones) if (BoneMap[t.name].EndsWith("_shin")) { var c = FirstBoneChild(t); rot[t.name] = Mathf.Atan2(c.localPosition.y, c.localPosition.x) * Mathf.Rad2Deg; }
+		foreach (var t in bones) {
+			string name = BoneMap[t.name];
+			if (name.EndsWith("_shin") || name.StartsWith("arm_")) {
+				var d = position[FirstBoneChild(t).name] - position[t.name];
+				rot[t.name] = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+			}
+			if (name.StartsWith("hand_")) rot[t.name] = rot[t.parent.name];
+		}
 		Vector3 ToLocal(string bone, Vector3 v) => rot.TryGetValue(bone, out var a) ? Quaternion.Euler(0, 0, -a) * v : v;
 
 		var idx = new Dictionary<string, int>();
@@ -59,14 +76,27 @@ public static class PlayerNewSpineBuilder {
 			idx[BoneMap[t.name]] = bj.Count;
 			var s = $"{{\"name\":\"{BoneMap[t.name]}\"";
 			if (t != motion) {
-				var lp = ToLocal(t.parent.name, t.localPosition * U);
-				s += $",\"parent\":\"{BoneMap[t.parent.name]}\",\"x\":{F(lp.x)},\"y\":{F(lp.y)}";
-				if (rot.TryGetValue(t.name, out var a)) s += $",\"rotation\":{F(a)}";
+				string parent = BoneMap[t.name] == "arm_B_upper" ? "shoulder_B" : BoneMap[t.name] == "arm_F_upper" ? "ctrl_shoulders" : t.parent.name;
+				var lp = ToLocal(parent, position[t.name] - position[parent]);
+				s += $",\"parent\":\"{(parent == "ctrl_shoulders" || parent == "shoulder_B" ? parent : BoneMap[parent])}\",\"x\":{F(lp.x)},\"y\":{F(lp.y)}";
+				rot.TryGetValue(t.name, out var a); rot.TryGetValue(parent, out var pa);
+				if (!t.name.StartsWith("Ankle") && a != pa) s += $",\"rotation\":{F(Mathf.DeltaAngle(pa, a))}";
 				var c = FirstBoneChild(t);
-				if (c != null) s += $",\"length\":{F(c.localPosition.magnitude * U)}";
+				if (c != null) s += $",\"length\":{F((position[c.name] - position[t.name]).magnitude)}";
 				if (t.name.StartsWith("Ankle")) s += ",\"inherit\":\"noRotationOrReflection\"";
 			}
 			bj.Add(s + "}");
+			if (BoneMap[t.name] == "chest") {
+				var p = shoulderCenter - position[t.name]; idx["ctrl_shoulders"] = bj.Count;
+				bj.Add($"{{\"name\":\"ctrl_shoulders\",\"parent\":\"chest\",\"x\":{F(p.x)},\"y\":{F(p.y)},\"inherit\":\"onlyTranslation\"}}");
+				p = position["shoulder_B"] - shoulderCenter; idx["shoulder_B"] = bj.Count;
+				bj.Add($"{{\"name\":\"shoulder_B\",\"parent\":\"ctrl_shoulders\",\"x\":{F(p.x)},\"y\":{F(p.y)}}}");
+			}
+		}
+		var arm = new Dictionary<string, Vector2>();
+		foreach (var t in bones) {
+			string name = BoneMap[t.name];
+			if (name.StartsWith("arm_") || name.StartsWith("hand_")) arm[name] = position[t.name] - position[t.parent.name];
 		}
 		var ankle = new Dictionary<string, Vector2>();
 		foreach (var side in new[] { "B", "F" }) {
@@ -76,9 +106,13 @@ public static class PlayerNewSpineBuilder {
 		}
 
 		var renderers = new List<SpriteRenderer>(rig.GetComponentsInChildren<SpriteRenderer>(true));
-		renderers.Sort((a, b) => a.sortingOrder.CompareTo(b.sortingOrder)); // 수용된 조립 순서 그대로 draw order
+		// 몸통 → 허리끈 → 팔. 팔이 뒤로 가는 반주기만 Draw Order 키로 몸통 뒤로 이동.
+		float Order(SpriteRenderer r) => r.name switch {
+			"Roap_RigMesh" => 20.1f, "Left_Wrist_RigMesh" => 20.3f, "WeaponArt" => 20.5f, "Left_hand_RigMesh" => 20.6f, "Right_Wrist_RigMesh" => 21.5f, _ => r.sortingOrder };
+		renderers.Sort((a, b) => Order(a).CompareTo(Order(b)));
 		var crops = new List<Texture2D>(); var names = new List<string>();
 		var slots = new List<string>(); var atts = new List<string>(); string weapon = "";
+		int SlotIndex(string name) => slots.FindIndex(x => x.StartsWith($"{{\"name\":\"{name}\"", StringComparison.Ordinal));
 		foreach (var sr in renderers) {
 			if (!SlotMap.TryGetValue(sr.name, out var slot)) continue;
 			var sp = sr.sprite; var tex = sp.texture; int W = tex.width, H = tex.height;
@@ -101,20 +135,76 @@ public static class PlayerNewSpineBuilder {
 				var bts = (Transform[])skin.GetType().GetProperty("boneTransforms").GetValue(skin);
 				var tot = new float[bts.Length];
 				var uvJ = new StringBuilder(); var vJ = new StringBuilder();
+				var vertexRecords = slot == "arm_B_upper" ? new List<string>() : null;
 				for (int i = 0; i < pos.Length; i++) {
 					if (i > 0) { uvJ.Append(','); vJ.Append(','); }
+					int vertexStart = vJ.Length;
 					uvJ.Append(F((uvs[i].x * W - o.x) / o.width)).Append(',').Append(F(1f - (uvs[i].y * H - o.y) / o.height));
 					var w = bw[i]; int[] bi = { w.boneIndex0, w.boneIndex1, w.boneIndex2, w.boneIndex3 }; float[] ww = { w.weight0, w.weight1, w.weight2, w.weight3 };
+					if (slot.StartsWith("arm_") && slot.EndsWith("_lower")) { // 팔꿈치 분절: 소매(팔꿈치 위)는 위팔, 팔뚝은 아래팔
+						int up = Array.FindIndex(bts, x => BoneMap.TryGetValue(x.name, out var n) && n == slot.Replace("_lower", "_upper"));
+						int lo = Array.FindIndex(bts, x => BoneMap.TryGetValue(x.name, out var n) && n == slot);
+						Vector2 e = rig.InverseTransformPoint(bts[lo].position), d = ((Vector2)rig.InverseTransformPoint(FirstBoneChild(bts[lo]).position) - e).normalized;
+						float wl = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-3f, 5f, Vector2.Dot((Vector2)pos[i] - e, d) * U)); // 팔꿈치 앞뒤 8단위에서 블렌드
+						bi = new[] { up, lo, 0, 0 }; ww = new[] { 1 - wl, wl, 0, 0 };
+					}
+					if (slot.StartsWith("arm_") && slot.EndsWith("_upper")) { // 어깨 끝은 가슴에 연결, 팔꿈치 쪽으로 위팔 가중치 증가.
+						int up = Array.FindIndex(bts, x => BoneMap.TryGetValue(x.name, out var n) && n == slot);
+						int chest = Array.FindIndex(bts, x => x.name == "Chest");
+						var point = motion.InverseTransformPoint(sr.transform.TransformPoint(pos[i])) * U;
+						var d = (position[FirstBoneChild(bts[up]).name] - position[bts[up].name]).normalized;
+						float along = Vector3.Dot(point - position[bts[up].name], d);
+						// 오른팔은 어깨 캡(along≤6)을 가슴에만 고정하고 6~22에서 위팔로 블렌드. 달리기 중 shoulder_B 이동·회전이 캡을 몸통에서 떼어내지 않도록 캡·소매가 같은 웨이트 장을 공유.
+						float blend = Mathf.SmoothStep(0, 1, slot == "arm_B_upper" ? Mathf.InverseLerp(6, 22, along) : Mathf.InverseLerp(-6, 14, along));
+						bi = new[] { chest, up, 0, 0 }; ww = new[] { 1 - blend, blend, 0, 0 };
+					}
 					float sum = 0; int cnt = 0;
 					for (int k = 0; k < 4; k++) if (ww[k] > 0.01f && BoneMap.ContainsKey(bts[bi[k]].name)) { sum += ww[k]; cnt++; }
 					vJ.Append(cnt);
 					for (int k = 0; k < 4; k++) if (ww[k] > 0.01f && BoneMap.ContainsKey(bts[bi[k]].name)) {
-						var bt = bts[bi[k]]; var lp = ToLocal(bt.name, bp[bi[k]].MultiplyPoint3x4(pos[i]) * U); float nw = ww[k] / sum; tot[bi[k]] += nw;
-						vJ.Append(',').Append(idx[BoneMap[bt.name]]).Append(',').Append(F(lp.x)).Append(',').Append(F(lp.y)).Append(',').Append(F(nw));
+						var bt = bts[bi[k]];
+						bool torsoShoulder = slot == "torso" && BoneMap[bt.name] == "arm_B_upper";
+						var bind = bp[bi[k]].MultiplyPoint3x4(pos[i]) * U + original[bt.name] - position[bt.name];
+						var lp = torsoShoulder ? motion.InverseTransformPoint(sr.transform.TransformPoint(pos[i])) * U - position["Chest"] : ToLocal(bt.name, bind);
+						float nw = ww[k] / sum; tot[bi[k]] += nw;
+						vJ.Append(',').Append(idx[torsoShoulder ? "chest" : BoneMap[bt.name]]).Append(',').Append(F(lp.x)).Append(',').Append(F(lp.y)).Append(',').Append(F(nw));
 					}
+					vertexRecords?.Add(vJ.ToString(vertexStart, vJ.Length - vertexStart));
 				}
 				int best = 0; for (int k = 1; k < tot.Length; k++) if (tot[k] > tot[best]) best = k;
 				bone = BoneMap[bts[best].name];
+				if (slot == "arm_B_upper") { // 원본 삼각형을 어깨 캡/움직이는 소매로 분리. 경계 정점 웨이트는 공유.
+					var capTriangles = new List<int>(); var armTriangles = new List<int>();
+					var origin = position["Shoulder_ScreenLeft"];
+					var direction = (position["Elbow_ScreenLeft"] - origin).normalized;
+					for (int i = 0; i < ind.Length; i += 3) {
+						var center = motion.InverseTransformPoint(sr.transform.TransformPoint((pos[ind[i]] + pos[ind[i + 1]] + pos[ind[i + 2]]) / 3)) * U;
+						var part = Vector3.Dot(center - origin, direction) <= 6 ? capTriangles : armTriangles;
+						for (int k = 0; k < 3; k++) part.Add(ind[i + k]);
+					}
+					void AddPart(string name, string owner, List<int> sourceTriangles) {
+						if (sourceTriangles.Count == 0) throw new InvalidOperationException("오른팔 어깨 분할 영역이 비어 있습니다.");
+						var map = new Dictionary<int, int>(); var triangles = new List<int>();
+						var partUV = new List<string>(); var partVertices = new List<string>();
+						foreach (int vertex in sourceTriangles) {
+							if (!map.TryGetValue(vertex, out int remapped)) {
+								remapped = map.Count; map[vertex] = remapped;
+								partUV.Add(F((uvs[vertex].x * W - o.x) / o.width) + "," + F(1 - (uvs[vertex].y * H - o.y) / o.height));
+								partVertices.Add(vertexRecords[vertex]);
+							}
+							triangles.Add(remapped);
+						}
+						atts.Add($"\"{name}\":{{\"{name}\":{{\"type\":\"mesh\",\"path\":\"arm_B_upper\",\"uvs\":[{string.Join(",", partUV)}],\"triangles\":[{string.Join(",", triangles)}],\"vertices\":[{string.Join(",", partVertices)}],\"hull\":0,\"width\":{F(o.width)},\"height\":{F(o.height)}}}}}");
+						string partSlot = $"{{\"name\":\"{name}\",\"bone\":\"{owner}\",\"attachment\":\"{name}\"}}";
+						// 캡은 몸통 바로 뒤 슬롯(몸통 위에 그림)이라 위팔이 몸통 뒤로 가도 몸통이 캡 삼각형을 가리지 않음.
+						if (name == "shoulder_B") slots.Insert(SlotIndex("torso") + 1, partSlot);
+						else slots.Add(partSlot);
+					}
+					// 캡이 가슴 웨이트로 바뀌어 최대 웨이트 본이 chest가 될 수 있으므로 소매 슬롯 본은 위팔로 고정.
+					AddPart("arm_B_upper", "arm_B_upper", armTriangles);
+					AddPart("shoulder_B", "shoulder_B", capTriangles);
+					continue;
+				}
 				atts.Add($"\"{slot}\":{{\"{slot}\":{{\"type\":\"mesh\",\"uvs\":[{uvJ}],\"triangles\":[{string.Join(",", ind)}],\"vertices\":[{vJ}],\"hull\":0,\"width\":{F(o.width)},\"height\":{F(o.height)}}}}}");
 			} else { // 무기: region attachment, 스킨 교체 대상
 				bone = "socket_weapon";
@@ -124,6 +214,11 @@ public static class PlayerNewSpineBuilder {
 			slots.Add($"{{\"name\":\"{slot}\",\"bone\":\"{bone}\",\"attachment\":\"{(slot == "weapon_back" ? "weapon" : slot)}\"}}");
 		}
 		slots.Add("{\"name\":\"weapon_front\",\"bone\":\"socket_weapon\"}"); // 공격 시 앞 레이어용 (attachment 키로 전환)
+		// run Draw Order(PlayerNewSpineAnims)의 칼팔 4슬롯 -3 오프셋은 몸통·캡 다음 1슬롯 뒤에 연속 배치된 순서를 가정. 순서가 바뀌면 파일을 쓰기 전에 중단.
+		int torsoSlot = SlotIndex("torso");
+		if (torsoSlot < 0 || SlotIndex("shoulder_B") != torsoSlot + 1 || SlotIndex("arm_B_lower") != torsoSlot + 3 || SlotIndex("weapon_back") != torsoSlot + 4
+			|| SlotIndex("hand_B") != torsoSlot + 5 || SlotIndex("arm_B_upper") != torsoSlot + 6)
+			throw new InvalidOperationException("run Draw Order 오프셋(-3) 가정과 슬롯 순서가 다릅니다.");
 
 		Directory.CreateDirectory(OutDir);
 		WriteAtlas(crops, names);
@@ -132,7 +227,7 @@ public static class PlayerNewSpineBuilder {
 		var json = "{\"skeleton\":{\"hash\":\"" + DateTime.Now.Ticks + "\",\"spine\":\"4.3.00\",\"x\":-70,\"y\":-2,\"width\":140,\"height\":250,\"fps\":60},\n" +
 			"\"bones\":[\n" + string.Join(",\n", bj) + "],\n\"slots\":[\n" + string.Join(",\n", slots) + "],\n\"constraints\":" + cons + ",\n" +
 			"\"skins\":[{\"name\":\"default\",\"attachments\":{\n" + string.Join(",\n", atts) + "}},\n{\"name\":\"weapon/sword\",\"attachments\":{" + weapon + "}}],\n" +
-			"\"events\":{\"footstep\":{},\"hit_open\":{},\"hit_close\":{}},\n\"animations\":" + PlayerNewSpineAnims.Build(ankle) + "}";
+			"\"events\":{\"footstep\":{},\"hit_open\":{},\"hit_close\":{}},\n\"animations\":" + PlayerNewSpineAnims.Build(ankle, arm) + "}";
 		File.WriteAllText(OutDir + "/PlayerNew.json", json);
 	}
 
