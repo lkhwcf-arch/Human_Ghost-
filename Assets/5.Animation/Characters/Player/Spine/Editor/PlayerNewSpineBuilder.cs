@@ -147,6 +147,14 @@ public static class PlayerNewSpineBuilder {
 						Vector2 e = rig.InverseTransformPoint(bts[lo].position), d = ((Vector2)rig.InverseTransformPoint(FirstBoneChild(bts[lo]).position) - e).normalized;
 						float wl = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-3f, 5f, Vector2.Dot((Vector2)pos[i] - e, d) * U)); // 팔꿈치 앞뒤 8단위에서 블렌드
 						bi = new[] { up, lo, 0, 0 }; ww = new[] { 1 - wl, wl, 0, 0 };
+						if (slot == "arm_B_lower") { // 오른팔 아래 소매 근위부도 위 소매와 같은 chest→위팔(14..24) 웨이트 장 공유
+							int bChest = Array.FindIndex(bts, x => x.name == "Chest");
+							var bPoint = motion.InverseTransformPoint(sr.transform.TransformPoint(pos[i])) * U;
+							var bDir = (position[FirstBoneChild(bts[up]).name] - position[bts[up].name]).normalized;
+							float bAlong = Vector3.Dot(bPoint - position[bts[up].name], bDir);
+							float upperBlend = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(14, 24, bAlong));
+							bi = new[] { bChest, up, lo, 0 }; ww = new[] { (1 - wl) * (1 - upperBlend), (1 - wl) * upperBlend, wl, 0 };
+						}
 					}
 					if (slot.StartsWith("arm_") && slot.EndsWith("_upper")) { // 어깨 끝은 가슴에 연결, 팔꿈치 쪽으로 위팔 가중치 증가.
 						int up = Array.FindIndex(bts, x => BoneMap.TryGetValue(x.name, out var n) && n == slot);
@@ -154,8 +162,8 @@ public static class PlayerNewSpineBuilder {
 						var point = motion.InverseTransformPoint(sr.transform.TransformPoint(pos[i])) * U;
 						var d = (position[FirstBoneChild(bts[up]).name] - position[bts[up].name]).normalized;
 						float along = Vector3.Dot(point - position[bts[up].name], d);
-						// 오른팔은 어깨 캡(along≤6)을 가슴에만 고정하고 6~22에서 위팔로 블렌드. 달리기 중 shoulder_B 이동·회전이 캡을 몸통에서 떼어내지 않도록 캡·소매가 같은 웨이트 장을 공유.
-						float blend = Mathf.SmoothStep(0, 1, slot == "arm_B_upper" ? Mathf.InverseLerp(6, 22, along) : Mathf.InverseLerp(-6, 14, along));
+						// 오른팔은 어깨 캡(along≤14)을 가슴에만 고정하고 14~24에서 위팔로 블렌드(어깨~팔꿈치 약 26이라 팔꿈치 전 위팔 100%). along≤6이면 Left Humerus 뾰족한 윗부분이 drawOrder 전환 때 몸통을 넘어 튀어나옴(GPT 화면 검증). 캡·소매가 같은 웨이트 장을 공유.
+						float blend = Mathf.SmoothStep(0, 1, slot == "arm_B_upper" ? Mathf.InverseLerp(14, 24, along) : Mathf.InverseLerp(-6, 14, along));
 						bi = new[] { chest, up, 0, 0 }; ww = new[] { 1 - blend, blend, 0, 0 };
 					}
 					float sum = 0; int cnt = 0;
@@ -179,7 +187,7 @@ public static class PlayerNewSpineBuilder {
 					var direction = (position["Elbow_ScreenLeft"] - origin).normalized;
 					for (int i = 0; i < ind.Length; i += 3) {
 						var center = motion.InverseTransformPoint(sr.transform.TransformPoint((pos[ind[i]] + pos[ind[i + 1]] + pos[ind[i + 2]]) / 3)) * U;
-						var part = Vector3.Dot(center - origin, direction) <= 6 ? capTriangles : armTriangles;
+						var part = Vector3.Dot(center - origin, direction) <= 14 ? capTriangles : armTriangles;
 						for (int k = 0; k < 3; k++) part.Add(ind[i + k]);
 					}
 					void AddPart(string name, string owner, List<int> sourceTriangles) {
