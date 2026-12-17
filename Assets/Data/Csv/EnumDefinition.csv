@@ -23,3 +23,10 @@ ID,EnumName,Key,Value,SheetKey
 22,SoundCategory,Boss,4,BOSS
 23,SoundCategory,Common,5,COMMON
 24,SoundCategory,Bgm,6,BGM
+25,ItemCategory,Currency,0,CURRENCY
+26,ItemCategory,Consumable,1,CONSUMABLE
+27,ItemCategory,Equipment,2,EQUIPMENT
+28,ItemCategory,Quest,3,QUEST
+29,ItemCategory,BossItem,4,BOSS_ITEM
+30,ContentUnlockCondition,None,0,NONE
+31,ContentUnlockCondition,StageCleared,1,STAGE_CLEARED
