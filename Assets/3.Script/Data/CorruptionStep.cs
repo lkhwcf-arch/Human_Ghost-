@@ -7,12 +7,16 @@ namespace HumanGhost.Data.Definitions
         public int Step { get; }
         public int MinCorruption { get; }
         public int InkAlpha { get; }
-        public CorruptionStep(int id, int step, int minCorruption, int inkAlpha)
+        public int ModifierSetID { get; }
+        public bool Reversible { get; }
+        public CorruptionStep(int id, int step, int minCorruption, int inkAlpha, int modifierSetID = 0, bool reversible = true)
         {
             ID = id;
             Step = step;
             MinCorruption = minCorruption;
             InkAlpha = inkAlpha;
+            ModifierSetID = modifierSetID;
+            Reversible = reversible;
         }
     }
 }

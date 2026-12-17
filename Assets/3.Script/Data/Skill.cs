@@ -19,7 +19,10 @@ namespace HumanGhost.Data.Definitions
         // 처음 얻었을 때 한 번 띄울 안내 문구와 그 안내의 그림 키(CUT_BIND, 11/19 추가)입니다.
         public int? FirstNoticeTextID { get; }
         public string NoticeIcon { get; }
-        public Skill(int id, int textID, int weaponID, int stateID, int damage, int poiseDamage, int cooldown, string unlockType, string effect, bool contentEnabled, int unlockConditionType, int unlockTargetID, int unlockRequiredValue, int? firstNoticeTextID = null, string noticeIcon = "")
+        // R4.2의 분류 정의입니다. 실행 연결은 전투 개선 뒤에 진행합니다.
+        public string Kind { get; }
+        public string Category { get; }
+        public Skill(int id, int textID, int weaponID, int stateID, int damage, int poiseDamage, int cooldown, string unlockType, string effect, bool contentEnabled, int unlockConditionType, int unlockTargetID, int unlockRequiredValue, int? firstNoticeTextID = null, string noticeIcon = "", string kind = "ACTIVE", string category = "DAMAGE")
         {
             ID = id;
             TextID = textID;
@@ -36,6 +39,8 @@ namespace HumanGhost.Data.Definitions
             UnlockRequiredValue = unlockRequiredValue;
             FirstNoticeTextID = firstNoticeTextID;
             NoticeIcon = noticeIcon ?? "";
+            Kind = kind;
+            Category = category;
         }
     }
 }

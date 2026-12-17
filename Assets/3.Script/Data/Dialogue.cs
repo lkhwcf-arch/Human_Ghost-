@@ -10,7 +10,8 @@ namespace HumanGhost.Data.Definitions
         public bool PauseGame { get; }
         public int ObjectiveTextID { get; }
         public string LineFile { get; }
-        public Dialogue(int id, string triggerType, int triggerTargetID, string repeatMode, bool pauseGame, int objectiveTextID, string lineFile)
+        public int ConditionSetID { get; }
+        public Dialogue(int id, string triggerType, int triggerTargetID, string repeatMode, bool pauseGame, int objectiveTextID, string lineFile, int conditionSetID = 0)
         {
             ID = id;
             TriggerType = triggerType;
@@ -19,6 +20,7 @@ namespace HumanGhost.Data.Definitions
             PauseGame = pauseGame;
             ObjectiveTextID = objectiveTextID;
             LineFile = lineFile;
+            ConditionSetID = conditionSetID;
         }
     }
 }

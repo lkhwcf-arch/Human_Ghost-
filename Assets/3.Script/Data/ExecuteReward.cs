@@ -9,7 +9,9 @@ namespace HumanGhost.Data.Definitions
         public int HealHP { get; }
         public int Corruption { get; }
         public int DropItemID { get; }
-        public ExecuteReward(int id, int monsterID, int coinDrop, int healHP, int corruption, int dropItemID)
+        // 최대 기력을 기준으로 하는 만분율 정의입니다. 회복 실행은 아직 연결하지 않습니다.
+        public int HealStaminaRate { get; }
+        public ExecuteReward(int id, int monsterID, int coinDrop, int healHP, int corruption, int dropItemID, int healStaminaRate = 0)
         {
             ID = id;
             MonsterID = monsterID;
@@ -17,6 +19,7 @@ namespace HumanGhost.Data.Definitions
             HealHP = healHP;
             Corruption = corruption;
             DropItemID = dropItemID;
+            HealStaminaRate = healStaminaRate;
         }
     }
 }

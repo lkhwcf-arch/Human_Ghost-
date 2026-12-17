@@ -10,7 +10,8 @@ namespace HumanGhost.Data.Definitions
         public int DialogueID { get; }
         public int ShopID { get; }
         public bool ContentEnabled { get; }
-        public Npc(int id, int nameTextID, string type, string prefab, int dialogueID, int shopID, bool contentEnabled)
+        public int AppearConditionSetID { get; }
+        public Npc(int id, int nameTextID, string type, string prefab, int dialogueID, int shopID, bool contentEnabled, int appearConditionSetID = 0)
         {
             ID = id;
             NameTextID = nameTextID;
@@ -19,6 +20,7 @@ namespace HumanGhost.Data.Definitions
             DialogueID = dialogueID;
             ShopID = shopID;
             ContentEnabled = contentEnabled;
+            AppearConditionSetID = appearConditionSetID;
         }
     }
 }

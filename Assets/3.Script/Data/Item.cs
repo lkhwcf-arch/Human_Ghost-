@@ -12,7 +12,9 @@ namespace HumanGhost.Data.Definitions
         public string Acquire { get; }
         public string AcquireAnim { get; }
         public bool ContentEnabled { get; }
-        public Item(int id, int? textID, string itemType, string statJson, int? skillID, string acquire, string acquireAnim, bool contentEnabled, int category = 0)
+        // 장착 실행과 분리한 덧붙임 자리 수 정의입니다.
+        public int DecoSlotCount { get; }
+        public Item(int id, int? textID, string itemType, string statJson, int? skillID, string acquire, string acquireAnim, bool contentEnabled, int category = 0, int decoSlotCount = 0)
         {
             ID = id;
             TextID = textID;
@@ -23,6 +25,7 @@ namespace HumanGhost.Data.Definitions
             Acquire = acquire;
             AcquireAnim = acquireAnim;
             ContentEnabled = contentEnabled;
+            DecoSlotCount = decoSlotCount;
         }
     }
 }
