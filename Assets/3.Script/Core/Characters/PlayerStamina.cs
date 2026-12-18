@@ -50,6 +50,7 @@ namespace HumanGhost.Gameplay
         public bool TryConsume(int cost)
         {
             if (cost < 0) throw new ArgumentOutOfRangeException(nameof(cost));
+            if (CombatTuning.IsOn(CombatTuning.Field.InfiniteStamina)) return true;
             if (cost > _current) return false;
             if (cost == 0) return true;
             _current -= cost;
@@ -60,6 +61,16 @@ namespace HumanGhost.Gameplay
         }
 
         public bool TryConsumeRoll() => TryConsume(Definition.RollStamina);
+
+        // 최대치까지 즉시 회복합니다. 회복 딜레이·잔여 회복량은 바꾸지 않습니다.
+        internal void Restore(int amount)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            int next = (int)Math.Min(Max, (long)_current + amount);
+            if (next <= _current) return;
+            _current = next;
+            Changed?.Invoke(_current);
+        }
 
         // 마지막 소모 후 StaminaRegenDelay(ms)를 넘긴 구간만 회복합니다.
         public void Tick(int elapsedMilliseconds)

@@ -866,7 +866,7 @@ namespace HumanGhost.Gameplay.Preview
             if (candidate == null || !candidate.isActiveAndEnabled || actor == null || !actor.IsExposed) return;
             IntegerPosition own = _player.Position, position = candidate.Position;
             if (_actor.Facing > 0 ? position.X < own.X : position.X > own.X) return;
-            if (!IntegerDistance.TryWithinRadius(position, own, IntegerPosition.FromData(_executionRangeUnits), out var distance)
+            if (!IntegerDistance.TryWithinRadius(position, own, IntegerPosition.FromData(CombatTuning.Get(CombatTuning.Field.ExecutionRange, _executionRangeUnits)), out var distance)
                 || nearest.HasValue && distance.CompareTo(nearest.Value) >= 0) return;
             SpriteRenderer body = candidate.GetComponentInChildren<SpriteRenderer>(true);
             if (body == null || body.bounds.min.y > _playerBody.bounds.max.y || body.bounds.max.y < _playerBody.bounds.min.y) return;
@@ -1179,7 +1179,8 @@ namespace HumanGhost.Gameplay.Preview
         // 해체는 양쪽 클립이 끝날 때까지 유지합니다. 일시정지·히트스톱 동안은 흐르지 않습니다.
         private void StepExecution(int milliseconds)
         {
-            if (_actor.CurrentState != StateKey.Execute) return;
+            // 해체 중 피격(시험 해체 무적 시간)으로 끊겼으면 코어가 대상을 이미 풀었으므로 타이머만 정리합니다.
+            if (_actor.CurrentState != StateKey.Execute) { _executingRuntime = null; _executionRemainingMilliseconds = 0; return; }
             if (_player == null || !_player.isActiveAndEnabled || _executingRuntime == null || !_executingRuntime.isActiveAndEnabled)
             { _actor.CancelExecution(); _executingRuntime = null; return; }
             _executionRemainingMilliseconds -= milliseconds;

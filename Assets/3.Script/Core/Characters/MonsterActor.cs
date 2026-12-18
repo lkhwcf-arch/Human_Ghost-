@@ -277,7 +277,7 @@ namespace HumanGhost.Gameplay
         private void Expose()
         {
             ClearPattern(); _stunRemaining = 0; _waitRemaining = 0;
-            _exposedRemaining = Definition.ExposeTime;
+            _exposedRemaining = CombatTuning.Get(CombatTuning.Field.ExposeTime, Definition.ExposeTime);
             States.Call(StateKey.Exposed);
         }
 
@@ -327,9 +327,10 @@ namespace HumanGhost.Gameplay
                 Poise = Definition.Poise; _poiseRemainder = 0;
                 EnterNeutral();
             }
-            int delayed = Math.Min(milliseconds, Definition.PoiseRegenDelay - _sinceHit);
+            // 시험 대기 값이 줄어도 음수 진행이 되지 않게 0 아래로 내리지 않습니다(원래 값에서는 항상 0 이상).
+            int delayed = Math.Min(milliseconds, Math.Max(0, CombatTuning.Get(CombatTuning.Field.PoiseRegenDelay, Definition.PoiseRegenDelay) - _sinceHit));
             _sinceHit += delayed;
-            long amount = (long)Definition.PoiseRegen * (milliseconds - delayed) + _poiseRemainder;
+            long amount = (long)CombatTuning.Get(CombatTuning.Field.PoiseRegen, Definition.PoiseRegen) * (milliseconds - delayed) + _poiseRemainder;
             Poise = (int)Math.Min(Definition.Poise, Poise + amount / 1000);
             _poiseRemainder = Poise == Definition.Poise ? 0 : (int)(amount % 1000);
             while (milliseconds > 0 && !IsDead)

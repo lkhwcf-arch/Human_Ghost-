@@ -103,7 +103,7 @@ namespace HumanGhost.Gameplay
             if (IsDead) States.Change(new DeadState());
             else if (Poise == 0 && !IsExposed)
             {
-                _exposedRemaining = Phase.ExposeTime;
+                _exposedRemaining = CombatTuning.Get(CombatTuning.Field.ExposeTime, Phase.ExposeTime);
                 States.Call(StateKey.Exposed);
             }
             if (_phaseTransition) phaseChanged = UpdatePhase();
@@ -129,14 +129,14 @@ namespace HumanGhost.Gameplay
         {
             if (CurrentState != StateKey.Execute) return false;
             // 해체 피해는 해체를 시작한 페이즈 값입니다.
-            int damage = (int)((long)Definition.HP * Phase.ExecuteDamage / 10000);
+            int damage = (int)((long)Definition.HP * CombatTuning.Get(CombatTuning.Field.BossExecuteDamageRate, Phase.ExecuteDamage) / 10000);
             Health = Math.Max(0, Health - damage);
             if (restorePoise) Poise = Definition.Poise;
             _sinceHit = 0; _remainder = 0;
             bool phaseChanged = !_phaseTransition && UpdatePhase();
             if (IsDead) States.Change(new DeadState());
             else if (restorePoise) States.Change(new IdleState());
-            else { _exposedRemaining = Phase.ExposeTime; States.Call(StateKey.Exposed); }
+            else { _exposedRemaining = CombatTuning.Get(CombatTuning.Field.ExposeTime, Phase.ExposeTime); States.Call(StateKey.Exposed); }
             if (_phaseTransition) phaseChanged = UpdatePhase();
             Notify(phaseChanged);
             return true;
@@ -163,10 +163,11 @@ namespace HumanGhost.Gameplay
                 Changed?.Invoke();
             }
             if (_phaseTransition && UpdatePhase()) { Notify(true); return; }
-            int delayed = Math.Min(milliseconds, Phase.PoiseRegenDelay - _sinceHit);
+            // 시험 대기 값이 줄어도 음수 진행이 되지 않게 0 아래로 내리지 않습니다(원래 값에서는 항상 0 이상).
+            int delayed = Math.Min(milliseconds, Math.Max(0, CombatTuning.Get(CombatTuning.Field.PoiseRegenDelay, Phase.PoiseRegenDelay) - _sinceHit));
             _sinceHit += delayed;
             if (Poise == Definition.Poise) { _remainder = 0; return; }
-            long amount = (long)Phase.PoiseRegen * (milliseconds - delayed) + _remainder;
+            long amount = (long)CombatTuning.Get(CombatTuning.Field.PoiseRegen, Phase.PoiseRegen) * (milliseconds - delayed) + _remainder;
             int next = (int)Math.Min(Definition.Poise, Poise + amount / 1000);
             _remainder = next == Definition.Poise ? 0 : (int)(amount % 1000);
             if (next == Poise) return;

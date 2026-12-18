@@ -10,8 +10,8 @@ namespace HumanGhost.Gameplay
         private int _remaining, _window;
         public bool IsActive => _remaining > 0;
         public int PlayerId => _definition.PlayerID;
-        public int StaminaCost => _definition.ParryStamina;
-        public int StunTime => _definition.ParryStunTime;
+        public int StaminaCost => CombatTuning.Get(CombatTuning.Field.ParryStamina, _definition.ParryStamina);
+        public int StunTime => CombatTuning.Get(CombatTuning.Field.ParryStunTime, _definition.ParryStunTime);
         public int PoiseDamage => _definition.ParryPoiseDamage;
         public int HitStop => _definition.ParryHitStop;
 
@@ -28,8 +28,8 @@ namespace HumanGhost.Gameplay
         public bool TryBegin()
         {
             if (IsActive) return false;
-            _window = _definition.ParryWindow;
-            _remaining = _window + _definition.ParryRecovery;
+            _window = CombatTuning.Get(CombatTuning.Field.ParryWindow, _definition.ParryWindow);
+            _remaining = checked(_window + _definition.ParryRecovery);
             return true;
         }
 

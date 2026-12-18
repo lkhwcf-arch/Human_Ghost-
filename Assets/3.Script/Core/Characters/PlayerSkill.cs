@@ -20,7 +20,7 @@ namespace HumanGhost.Gameplay
             _cooldown = cooldown; Distance = distance;
         }
 
-        public void StartCooldown() => SetRemaining(_cooldown);
+        public void StartCooldown() => SetRemaining(CombatTuning.Get(CombatTuning.Field.SkillCooldown, _cooldown));
         public void Tick(int milliseconds) => SetRemaining(Math.Max(0, Remaining - milliseconds));
         private void SetRemaining(int value)
         {

@@ -44,7 +44,7 @@ namespace HumanGhost.Gameplay
         {
             if (index < 0 || index >= _attacks.Length) throw new ArgumentOutOfRangeException(nameof(index));
             Index = index;
-            _current = _attacks[index];
+            _current = CombatTuning.TuneAttack(_attacks[index]);
             Queued = false;
         }
 

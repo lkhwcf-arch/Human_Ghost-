@@ -90,6 +90,8 @@ namespace HumanGhost.Gameplay
                         int afterLevel = CurrentLevel.Level;
                         if (afterLevel > beforeLevel) LeveledUp?.Invoke(beforeLevel, afterLevel);
                         if (healed) recipient.NotifyExecutionHealing();
+                        // 커밋 뒤에만 실행합니다(기력 Changed 통지가 커밋 콜백 안에서 나가지 않게). HP 가득 여부와 무관합니다.
+                        if (plan != null) recipient.RestoreExecutionStamina();
                         Granted?.Invoke(spawn, reward);
                         if (plan != null) ExecutionGranted?.Invoke(plan);
                     });

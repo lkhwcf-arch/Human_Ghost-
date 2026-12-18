@@ -56,8 +56,14 @@ namespace HumanGhost.Gameplay
         public bool HasHerbs => _herbs != null;
         // 11/14 A7: 약초 사용 시간에는 수평 이동을 막습니다. 사용 시간은 Buff를 소비합니다.
         public int HealMoveSpeed => 0;
-        public bool IsInvulnerable => _cutsceneDamageBlocked || IsTraversalProtected || CurrentState == StateKey.Execute || _invulnerableRemaining > 0 ||
-            (CurrentState == StateKey.Roll && _elapsed < Definition.RollIFrame);
+        public bool IsInvulnerable => _cutsceneDamageBlocked || IsTraversalProtected || (CurrentState == StateKey.Execute && IsExecutionProtected) || _invulnerableRemaining > 0 ||
+            (CurrentState == StateKey.Roll && _elapsed < _rollIFrame) || CombatTuning.IsOn(CombatTuning.Field.PlayerInvulnerable);
+        // 구르기 무적은 시작 시점 값을 씁니다. 해체 무적은 기본 전체 구간이며 시험 값이 있으면 그 시간(ms)까지만입니다.
+        private int _rollIFrame, _executionElapsed;
+        private bool IsExecutionProtected
+        {
+            get { int limit = CombatTuning.Get(CombatTuning.Field.ExecutionIFrame, -1); return limit < 0 || _executionElapsed < limit; }
+        }
         public event Action<int> HealthChanged;
         public event Action HerbRecovered;
         public event Action<int> AttackStarted;
@@ -176,6 +182,7 @@ namespace HumanGhost.Gameplay
         {
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             if (IsDead) return false;
+            amount = CombatTuning.Get(CombatTuning.Field.ExecutionHeal, amount);
             int next = (int)Math.Min(MaxHealth, (long)Health + amount);
             bool changed = next != Health;
             Health = next;
@@ -186,6 +193,13 @@ namespace HumanGhost.Gameplay
         {
             HealthChanged?.Invoke(Health);
             ExecutionRecovered?.Invoke();
+        }
+
+        // 테스트 전용: 일반 해체 보상 확정 뒤 최대 기력 비율만큼 회복합니다. 기본 0(꺼짐)이며 빌드에서는 항상 0입니다.
+        internal void RestoreExecutionStamina()
+        {
+            int rate = CombatTuning.Get(CombatTuning.Field.ExecutionStaminaRate, 0);
+            if (rate > 0 && !IsDead) Stamina.Restore((int)((long)Stamina.Max * Math.Min(rate, CombatTuning.RateScale) / CombatTuning.RateScale));
         }
 
         private void FinishHerb()
@@ -200,6 +214,8 @@ namespace HumanGhost.Gameplay
         public bool TryUseSkill()
         {
             if (_skill == null || IsDead || !_skill.IsReady || !(Locomotion.CanMove || IsChained)) return false;
+            // 원래 스킬은 기력을 쓰지 않습니다(비용 0은 변경 없이 통과). 시험 비용만 기존 소모 규칙으로 처리합니다.
+            if (!Stamina.TryConsume(CombatTuning.Get(CombatTuning.Field.SkillStamina, 0))) { StaminaRefused?.Invoke(); return false; }
             if (IsChained) EndBind();
             ClearAttack();
             _usingSkill = true; _elapsed = 0;
@@ -246,7 +262,7 @@ namespace HumanGhost.Gameplay
             }
             if (IsAttacking)
             {
-                return _combo.TryQueue(_elapsed, Definition.InputBuffer);
+                return _combo.TryQueue(_elapsed, CombatTuning.Get(CombatTuning.Field.InputBuffer, Definition.InputBuffer));
             }
             if (!Locomotion.CanMove) return false;
             return StartAttack(Locomotion.IsGrounded ? 0 : 4);
@@ -255,11 +271,12 @@ namespace HumanGhost.Gameplay
         public bool TryRoll()
         {
             if (IsDead || CurrentState == StateKey.Attack4 || (IsAttacking ? _elapsed < CurrentAttack.Windup + CurrentAttack.Active : !Locomotion.CanMove)) return false;
-            if (!Stamina.TryConsumeRoll()) { StaminaRefused?.Invoke(); return false; }
+            if (!Stamina.TryConsume(CombatTuning.Get(CombatTuning.Field.RollStamina, Definition.RollStamina))) { StaminaRefused?.Invoke(); return false; }
             ClearAttack();
             _elapsed = 0; _duration = Definition.RollTime;
+            _rollIFrame = CombatTuning.Get(CombatTuning.Field.RollIFrame, Definition.RollIFrame);
             States.Call(StateKey.Roll);
-            RollRequested?.Invoke(_facing, Definition.RollDistance, Definition.RollTime);
+            RollRequested?.Invoke(_facing, CombatTuning.Get(CombatTuning.Field.RollDistance, Definition.RollDistance), Definition.RollTime);
             if (_duration == 0) ResumeMovement();
             return true;
         }
@@ -286,6 +303,7 @@ namespace HumanGhost.Gameplay
             { _bossSlowRemaining = reaction.SlowTime; _bossSlowRate = reaction.SlowRate; }
             if (react || IsDead)
             {
+                AbortExecution();
                 ClearAttack();
                 BoundBy = null; _bindPresses = 0;
                 _elapsed = 0;
@@ -326,6 +344,7 @@ namespace HumanGhost.Gameplay
         {
             if (duration < 0 || presses <= 0 || damage < 0) throw new ArgumentOutOfRangeException(nameof(duration));
             if (IsDead || IsInvulnerable || CurrentState == StateKey.Bound) return false;
+            AbortExecution();
             ClearAttack();
             Health = Math.Max(0, Health - damage);
             if (damage > 0) _invulnerableRemaining = Definition.HitIFrame;
@@ -372,7 +391,7 @@ namespace HumanGhost.Gameplay
         {
             if (target == null) throw new ArgumentNullException(nameof(target));
             if (!inRange || IsDead || _cutsceneDamageBlocked || !Locomotion.IsGrounded || !Locomotion.CanMove || !target.TryBeginExecution()) return false;
-            _executionTarget = target;
+            _executionTarget = target; _executionElapsed = 0;
             States.Change(new ExecuteState());
             return true;
         }
@@ -387,6 +406,14 @@ namespace HumanGhost.Gameplay
             return true;
         }
 
+        // 해체 무적이 끝난 뒤 피격·구속되면 대상을 노출 상태로 되돌리고 연결을 끊습니다. 기본 규칙(해체 중 무적)에서는 호출되어도 대상이 없습니다.
+        private void AbortExecution()
+        {
+            IExecutionTarget target = _executionTarget;
+            _executionTarget = null;
+            target?.CancelExecution();
+        }
+
         public void CancelExecution()
         {
             if (_executionTarget == null) return;
@@ -398,7 +425,8 @@ namespace HumanGhost.Gameplay
         public void Tick(int milliseconds)
         {
             if (milliseconds < 0) throw new ArgumentOutOfRangeException(nameof(milliseconds));
-            if (IsDead || CurrentState == StateKey.Execute) return;
+            if (IsDead) return;
+            if (CurrentState == StateKey.Execute) { _executionElapsed = (int)Math.Min(int.MaxValue, (long)_executionElapsed + milliseconds); return; }
             TickAction(ref milliseconds);
             if (IsActionBusy) return;
             while (milliseconds > 0)
@@ -424,7 +452,7 @@ namespace HumanGhost.Gameplay
                     if (_elapsed == spec.TotalTime)
                     {
                         int next = _combo.Index + 1;
-                        bool chain = _combo.Queued && _combo.Index < 3;
+                        bool chain = _combo.Queued && _combo.Index < Math.Min(3, CombatTuning.Get(CombatTuning.Field.ComboMax, 4) - 1);
                         ClearAttack();
                         if (!chain || !StartAttack(next)) ResumeMovement();
                     }
@@ -445,7 +473,7 @@ namespace HumanGhost.Gameplay
             HitOutcome outcome = HitRoll.Resolve(_attackWindow, targetId, _usingSkill ? 0 : target.Definition.Dodge, CombatStats.Crit,
                 target.IsDead || target.IsInvulnerable, true, random, !_usingSkill && dodged, critical);
             if (outcome < HitOutcome.Hit) return outcome;
-            int damage = CombatMath.Damage(CombatStats, target.Definition, CurrentAttack.ExtraDamage, outcome == HitOutcome.Critical);
+            int damage = CombatTuning.ScaleDamage(CombatMath.Damage(CombatStats, target.Definition, CurrentAttack.ExtraDamage, outcome == HitOutcome.Critical), _usingSkill);
             return target.ReceiveHit(damage, CurrentAttack.PoiseDamage) ? outcome : HitOutcome.None;
         }
 
@@ -456,7 +484,7 @@ namespace HumanGhost.Gameplay
                 target.IsDead || target.IsInvulnerable, true, random, !_usingSkill && dodged, critical);
             if (outcome < HitOutcome.Hit) return outcome;
             bool isCritical = outcome == HitOutcome.Critical;
-            int damage = CombatMath.Damage(CombatStats, target.Definition, CurrentAttack.ExtraDamage, isCritical);
+            int damage = CombatTuning.ScaleDamage(CombatMath.Damage(CombatStats, target.Definition, CurrentAttack.ExtraDamage, isCritical), _usingSkill);
             return target.ReceiveHit(damage, isCritical, CurrentAttack.PoiseDamage) ? outcome : HitOutcome.None;
         }
 
