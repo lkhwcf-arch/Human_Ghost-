@@ -1034,7 +1034,15 @@ namespace HumanGhost.Gameplay.Preview
             _combatFeedback?.Step(Time.unscaledDeltaTime);
         }
 
-        private void ShowGateHint() { if (_textbox != null) _textbox.ShowObjective("결박이 길을 막고 있다. Z(결박 가르기)로 베어 내자"); }
+        // 관문 안내는 UI_Lang(Notice.BindGate) 문구에 결박 가르기(스킬) 키 이름을 넣습니다. 키 배치를 바꾸면 바뀐 키를 보여 줍니다(S02).
+        private const int _bindGateNoticeUiId = 52004;
+
+        private void ShowGateHint()
+        {
+            if (_textbox == null) return;
+            string key = KeyboardControls.ReadActionKey("Skill", id => LanguageTextSource.SelectUi(_catalog, id));
+            _textbox.ShowObjective(string.Format(LanguageTextSource.SelectUi(_catalog, _bindGateNoticeUiId), key));
+        }
 
         private void MoveToArrival()
         {
