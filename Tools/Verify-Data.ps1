@@ -55,6 +55,9 @@ try {
         $assemblyPath = Join-Path $compileRoot 'bin/Debug/net10.0/Assembly-CSharp.dll'
         $typeNames = [Collections.Generic.HashSet[string]]::new()
         $methodNames = [Collections.Generic.HashSet[string]]::new()
+        # 에디터 전용 승인 예외(CombatTuning)의 덮어쓰기 멤버는 '타입.메서드'로 따로 모읍니다.
+        $editorMethodOwner = 'CombatTuning'
+        $editorMethodNames = [Collections.Generic.HashSet[string]]::new()
         if ($null -ne ('System.Reflection.PortableExecutable.PEReader' -as [type])) {
             # PowerShell 7(.NET)은 메타데이터 읽기 형식을 기본 제공합니다.
             $stream = [IO.File]::OpenRead($assemblyPath)
@@ -68,6 +71,11 @@ try {
                     if ($testMethodOwners -contains $metadata.GetString($definition.Name)) {
                         foreach ($method in $definition.GetMethods()) {
                             [void]$methodNames.Add($metadata.GetString($metadata.GetMethodDefinition($method).Name))
+                        }
+                    }
+                    if ($metadata.GetString($definition.Name) -eq $editorMethodOwner) {
+                        foreach ($method in $definition.GetMethods()) {
+                            [void]$editorMethodNames.Add($editorMethodOwner + '.' + $metadata.GetString($metadata.GetMethodDefinition($method).Name))
                         }
                     }
                 }
@@ -95,6 +103,12 @@ foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
     TypeDefinition definition = metadata.GetTypeDefinition(handle);
     string name = metadata.GetString(definition.Name);
     Console.WriteLine("T:" + name);
+    if (name == "CombatTuning")
+    {
+        foreach (MethodDefinitionHandle method in definition.GetMethods())
+            Console.WriteLine("E:CombatTuning." + metadata.GetString(metadata.GetMethodDefinition(method).Name));
+        continue;
+    }
     if (name != "GameplayPreview" && name != "EditorTestInstaller") continue;
     foreach (MethodDefinitionHandle method in definition.GetMethods())
         Console.WriteLine("M:" + metadata.GetString(metadata.GetMethodDefinition(method).Name));
@@ -105,6 +119,7 @@ foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
             foreach ($line in $lines) {
                 if ($line.StartsWith('T:')) { [void]$typeNames.Add($line.Substring(2)) }
                 elseif ($line.StartsWith('M:')) { [void]$methodNames.Add($line.Substring(2)) }
+                elseif ($line.StartsWith('E:')) { [void]$editorMethodNames.Add($line.Substring(2)) }
             }
         }
         foreach ($name in $testTypes) {
@@ -121,6 +136,13 @@ foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
             if ($typeNames.Contains($name) -ne $includeEditor) { throw "편집기 전용 검증 기능의 빌드 포함 조건이 잘못됐습니다: $name" }
         }
         Write-Host "DLL 편집기 전용 검증 포함 검사 통과: 포함=$includeEditor (타입 $($editorTypes.Count)개)"
+        # 에디터 전용 승인 예외: CombatTuning의 덮어쓰기 저장·해제·조회는 UNITY_EDITOR일 때만 있어야 합니다. Get은 항상 있습니다.
+        if (-not $typeNames.Contains($editorMethodOwner) -or -not $editorMethodNames.Contains($editorMethodOwner + '.Get')) { throw "에디터 전용 덮어쓰기 검사 대상이 DLL에 없습니다: $editorMethodOwner.Get" }
+        $editorMethods = @('Set', 'Clear', 'Value', 'Original')
+        foreach ($name in $editorMethods) {
+            if ($editorMethodNames.Contains($editorMethodOwner + '.' + $name) -ne $includeEditor) { throw "에디터 전용 덮어쓰기 멤버의 빌드 포함 조건이 잘못됐습니다: $editorMethodOwner.$name" }
+        }
+        Write-Host "DLL 에디터 전용 덮어쓰기 포함 검사 통과: 포함=$includeEditor ($editorMethodOwner 메서드 $($editorMethods.Count)개)"
         Write-Host '엔진 모듈을 참조한 코드 컴파일을 통과했습니다. 실제 플레이·빌드 확인은 별도로 필요합니다.'
     }
     $exitCode = 0
