@@ -2,7 +2,7 @@ using System;
 
 namespace HumanGhost.Gameplay
 {
-    // Decoder completion fallback. Mid-video stalls, loops and pauses never finish a video.
+    // 디코더가 끝을 알리지 않을 때의 대비책입니다. 영상 중간의 멈춤·반복·일시정지는 영상을 끝내지 않습니다.
     public sealed class VideoEndGuard
     {
         private const int _holdMilliseconds = 150;

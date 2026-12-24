@@ -188,8 +188,8 @@ namespace HumanGhost.Gameplay.Presentation
                     }
                     else if (_prepareElapsedMs == _prepareTimeoutMs) throw new InvalidOperationException("컷씬 영상 준비 제한 시간을 초과했습니다.");
                 }
-                // Some URL decoders keep Playing at the final decoded frame without loopPointReached.
-                // Require the actual last frame to remain displayed for a short unpaused interval.
+                // 일부 URL 디코더는 loopPointReached 없이 마지막으로 디코딩한 프레임에서 재생 중 상태로 남습니다.
+                // 실제 마지막 프레임이 일시정지 없이 짧은 시간 동안 계속 표시되어야 끝난 것으로 봅니다.
                 if (_video != null && _playback.State == CutscenePlaybackState.Playing &&
                     _videoEnd.Step(_video.isPrepared, _paused, _video.isLooping,
                         VideoEndObservation.IsLastFrame(_video.frame, _video.frameCount, _video.time, _video.length, _video.frameRate), elapsed))

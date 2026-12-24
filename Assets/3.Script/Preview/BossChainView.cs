@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace HumanGhost.Gameplay.Preview
 {
-    // Observe the completed bind state. This view never starts, extends or releases a bind.
+    // 완료된 속박 상태를 관찰만 합니다. 이 표시는 속박을 시작·연장·해제하지 않습니다.
     [DefaultExecutionOrder(20)]
     public sealed class BossChainView : MonoBehaviour
     {

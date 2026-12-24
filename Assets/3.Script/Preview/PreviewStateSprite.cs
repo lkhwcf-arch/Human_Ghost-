@@ -56,7 +56,7 @@ namespace HumanGhost.Gameplay.Preview
             // [정수화 미적용 이유] 원화 발 위치 맞춤용 Transform·스프라이트 표시 보정값입니다.
             public float Bottom => _bottom;
         }
-        // Baked alpha silhouettes: no texture reads or scene searches during gameplay.
+        // 미리 구운 알파 실루엣입니다. 게임 중에는 텍스처를 읽거나 장면을 검색하지 않습니다.
         [SerializeField] private GroundContact[] _groundContacts = Array.Empty<GroundContact>();
         // [정수화 미적용 이유] 스프라이트 실루엣의 로컬 바닥 높이 캐시(표시 정렬)입니다. 판정에 쓰지 않습니다.
         private readonly Dictionary<Sprite, float> _contactBottoms = new Dictionary<Sprite, float>();
@@ -156,7 +156,7 @@ namespace HumanGhost.Gameplay.Preview
         protected virtual void LateUpdate()
         {
             if (_renderer == null) return;
-            // Remove only our previous presentation correction before sampling the original pose.
+            // 원래 자세를 샘플링하기 전에 이 컴포넌트가 앞서 더한 표시 보정만 되돌립니다.
             if (_contactOffset != 0f) _renderer.transform.position -= Vector3.up * _contactOffset;
             _contactOffset = 0f;
             if (!TryGetState(out StateKey state)) return;

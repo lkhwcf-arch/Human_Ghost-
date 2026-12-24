@@ -69,7 +69,7 @@ namespace HumanGhost.Gameplay.Preview
         private void Ground()
         {
             var actor = _monster != null ? _monster.Actor : null;
-            // Preserve the airborne arc of ordinary death/evasion. Executed remains stay grounded.
+            // 일반 사망·회피의 공중 궤적은 그대로 두고, 해체된 잔해만 바닥에 붙입니다.
             if (actor != null && (actor.WasExecuted || (!actor.IsDead && actor.CurrentState != StateKey.Evade)) &&
                 GroundCurrentFrame(_executionGround)) return;
             if (_executionGround == null || actor == null || (!actor.IsInvulnerable && !actor.WasExecuted) ||

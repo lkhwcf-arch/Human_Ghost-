@@ -41,7 +41,7 @@ namespace HumanGhost.Gameplay
         {
             if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
             if (value < 2) return value;
-            long low = 1, high = Math.Min(value, 3037000499L); // 3037000499² ≤ long.MaxValue
+            long low = 1, high = Math.Min(value, 3037000499L); // 3037000499²는 long.MaxValue 이하입니다
             while (low < high)
             {
                 long middle = low + (high - low + 1) / 2;
