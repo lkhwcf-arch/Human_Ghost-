@@ -1,0 +1,741 @@
+fileFormatVersion: 2
+guid: 71bb3bd020675734fa9278b25768fba6
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 4470316031782810223
+    second: PlayerNewTrial_0
+  - first:
+      213: -6261268285357098299
+    second: PlayerNewTrial_1
+  - first:
+      213: -3863826660003538847
+    second: PlayerNewTrial_2
+  - first:
+      213: 6295768732956770356
+    second: PlayerNewTrial_3
+  - first:
+      213: -99917764219894707
+    second: PlayerNewTrial_4
+  - first:
+      213: -4483461687860193336
+    second: PlayerNewTrial_5
+  - first:
+      213: 7016795997754098516
+    second: PlayerNewTrial_6
+  - first:
+      213: 5201814915514336999
+    second: PlayerNewTrial_7
+  - first:
+      213: 5337708216791320717
+    second: PlayerNewTrial_8
+  - first:
+      213: -7508273241489009394
+    second: PlayerNewTrial_9
+  - first:
+      213: 3058770409346723266
+    second: PlayerNewTrial_10
+  - first:
+      213: -6415138467364259453
+    second: PlayerNewTrial_11
+  - first:
+      213: 9207176457211506210
+    second: PlayerNewTrial_12
+  - first:
+      213: -2509219334773450921
+    second: PlayerNewTrial_13
+  - first:
+      213: -2354329488551123883
+    second: PlayerNewTrial_14
+  - first:
+      213: 365407592981303177
+    second: PlayerNewTrial_15
+  - first:
+      213: -5181554997417508414
+    second: PlayerNewTrial_16
+  - first:
+      213: 8686612928160776520
+    second: PlayerNewTrial_17
+  - first:
+      213: -8625849738378478516
+    second: PlayerNewTrial_18
+  - first:
+      213: -6147980987658479875
+    second: PlayerNewTrial_19
+  - first:
+      213: 8546037418996691056
+    second: PlayerNewTrial_20
+  - first:
+      213: -2595653606685250105
+    second: PlayerNewTrial_21
+  - first:
+      213: 7278789398883695275
+    second: PlayerNewTrial_22
+  - first:
+      213: -1212670943338791340
+    second: PlayerNewTrial_23
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 0
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 0
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 0
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: PlayerNewTrial_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 1613
+        width: 311
+        height: 366
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f62f5240fb0c90e30800000000000000
+      internalID: 4470316031782810223
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_1
+      rect:
+        serializedVersion: 2
+        x: 312
+        y: 1613
+        width: 297
+        height: 379
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5cafed70ba18b19a0800000000000000
+      internalID: -6261268285357098299
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_2
+      rect:
+        serializedVersion: 2
+        x: 647
+        y: 1742
+        width: 170
+        height: 108
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 1681ec8cf1ee06ac0800000000000000
+      internalID: -3863826660003538847
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_3
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 772
+        width: 568
+        height: 840
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 43046e36e401f5750800000000000000
+      internalID: 6295768732956770356
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_4
+      rect:
+        serializedVersion: 2
+        x: 645
+        y: 1128
+        width: 357
+        height: 612
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d440ce4a2550d9ef0800000000000000
+      internalID: -99917764219894707
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_5
+      rect:
+        serializedVersion: 2
+        x: 1004
+        y: 1128
+        width: 280
+        height: 463
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8c7150b695b87c1c0800000000000000
+      internalID: -4483461687860193336
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_6
+      rect:
+        serializedVersion: 2
+        x: 1286
+        y: 1090
+        width: 289
+        height: 401
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 453048b88caa06160800000000000000
+      internalID: 7016795997754098516
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_7
+      rect:
+        serializedVersion: 2
+        x: 1575
+        y: 1126
+        width: 292
+        height: 335
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7e68f82fa1f803840800000000000000
+      internalID: 5201814915514336999
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_8
+      rect:
+        serializedVersion: 2
+        x: 1314
+        y: 1080
+        width: 24
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d88c780c759531a40800000000000000
+      internalID: 5337708216791320717
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_9
+      rect:
+        serializedVersion: 2
+        x: 1660
+        y: 1035
+        width: 182
+        height: 90
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e051a7474414dc790800000000000000
+      internalID: -7508273241489009394
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_10
+      rect:
+        serializedVersion: 2
+        x: 1917
+        y: 963
+        width: 114
+        height: 124
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2cd66923b7fe27a20800000000000000
+      internalID: 3058770409346723266
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_11
+      rect:
+        serializedVersion: 2
+        x: 680
+        y: 854
+        width: 969
+        height: 225
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3893fc38d89d8f6a0800000000000000
+      internalID: -6415138467364259453
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_12
+      rect:
+        serializedVersion: 2
+        x: 1533
+        y: 1047
+        width: 11
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 22e6e64c43676cf70800000000000000
+      internalID: 9207176457211506210
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_13
+      rect:
+        serializedVersion: 2
+        x: 1635
+        y: 894
+        width: 14
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 75759473f467d2dd0800000000000000
+      internalID: -2509219334773450921
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_14
+      rect:
+        serializedVersion: 2
+        x: 1654
+        y: 806
+        width: 260
+        height: 226
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 554eeaecdcdb35fd0800000000000000
+      internalID: -2354329488551123883
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_15
+      rect:
+        serializedVersion: 2
+        x: 1917
+        y: 806
+        width: 120
+        height: 154
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98f81e11540321500800000000000000
+      internalID: 365407592981303177
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_16
+      rect:
+        serializedVersion: 2
+        x: 1441
+        y: 852
+        width: 11
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2c187c2de2b6718b0800000000000000
+      internalID: -5181554997417508414
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_17
+      rect:
+        serializedVersion: 2
+        x: 571
+        y: 772
+        width: 60
+        height: 39
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 841c65c3f6c0d8870800000000000000
+      internalID: 8686612928160776520
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_18
+      rect:
+        serializedVersion: 2
+        x: 647
+        y: 1
+        width: 590
+        height: 802
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c4cfd0a5d53da4880800000000000000
+      internalID: -8625849738378478516
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_19
+      rect:
+        serializedVersion: 2
+        x: 1815
+        y: 616
+        width: 147
+        height: 166
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: df6d2c87ddbfdaaa0800000000000000
+      internalID: -6147980987658479875
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_20
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 645
+        height: 771
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0707e74f0cf999670800000000000000
+      internalID: 8546037418996691056
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_21
+      rect:
+        serializedVersion: 2
+        x: 1240
+        y: 1
+        width: 572
+        height: 756
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7cd609d0cc26afbd0800000000000000
+      internalID: -2595653606685250105
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_22
+      rect:
+        serializedVersion: 2
+        x: 1813
+        y: 406
+        width: 186
+        height: 208
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: baa7753c464730560800000000000000
+      internalID: 7278789398883695275
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: PlayerNewTrial_23
+      rect:
+        serializedVersion: 2
+        x: 1815
+        y: 1
+        width: 212
+        height: 404
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 45e7ad8b33abb2fe0800000000000000
+      internalID: -1212670943338791340
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      PlayerNewTrial_0: 4470316031782810223
+      PlayerNewTrial_1: -6261268285357098299
+      PlayerNewTrial_10: 3058770409346723266
+      PlayerNewTrial_11: -6415138467364259453
+      PlayerNewTrial_12: 9207176457211506210
+      PlayerNewTrial_13: -2509219334773450921
+      PlayerNewTrial_14: -2354329488551123883
+      PlayerNewTrial_15: 365407592981303177
+      PlayerNewTrial_16: -5181554997417508414
+      PlayerNewTrial_17: 8686612928160776520
+      PlayerNewTrial_18: -8625849738378478516
+      PlayerNewTrial_19: -6147980987658479875
+      PlayerNewTrial_2: -3863826660003538847
+      PlayerNewTrial_20: 8546037418996691056
+      PlayerNewTrial_21: -2595653606685250105
+      PlayerNewTrial_22: 7278789398883695275
+      PlayerNewTrial_23: -1212670943338791340
+      PlayerNewTrial_3: 6295768732956770356
+      PlayerNewTrial_4: -99917764219894707
+      PlayerNewTrial_5: -4483461687860193336
+      PlayerNewTrial_6: 7016795997754098516
+      PlayerNewTrial_7: 5201814915514336999
+      PlayerNewTrial_8: 5337708216791320717
+      PlayerNewTrial_9: -7508273241489009394
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
