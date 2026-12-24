@@ -111,6 +111,7 @@ namespace HumanGhost.Gameplay.Preview
                 if (!_bossTestOpen) { _bossTestCursor = Cursor.visible; _bossTestOpen = true; Cursor.visible = true; }
                 else CloseBossTests();
             }
+            StepPresentationTests();
             BossTestCommand command = _bossTestCommand;
             _bossTestCommand = BossTestCommand.None;
             if (command == BossTestCommand.None || !_canUseTests()) return;
@@ -179,6 +180,7 @@ namespace HumanGhost.Gameplay.Preview
             { _feedbackQaReport = CaptureFeedbackQa(); GUIUtility.systemCopyBuffer = _feedbackQaReport; }
             if (!string.IsNullOrEmpty(_feedbackQaReport)) GUILayout.Label(_feedbackQaReport, _bossTestLabelStyle);
             DrawAggroTests();
+            DrawPresentationTests(canUse);
             GUI.enabled = canUse;
             if (GUILayout.Button("보스방으로 바로 이동", _bossTestButtonStyle)) _bossTestCommand = BossTestCommand.Travel;
             GUI.enabled = canUse && _bossActive && _boss != null && _boss.Actor != null && !_boss.Actor.IsDead;

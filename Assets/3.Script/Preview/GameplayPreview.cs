@@ -171,6 +171,7 @@ namespace HumanGhost.Gameplay.Preview
 #endif
                 );
             tests.Install();
+            if (_presentationPlayer != null) tests.ConnectPresentation(_presentationPlayer);
             _editorTests = tests;
         }
 #endif
@@ -321,6 +322,8 @@ namespace HumanGhost.Gameplay.Preview
                     _player, _playerBody, _playerSprite, playerAudio, _boss, _monsters, _monsterDrivers, _bossDriver);
                 combatFeedback.Install();
                 _combatFeedback = combatFeedback;
+                // 연출 재생기: 카메라·소리를 빌려 쓰므로 전투 연출 뒤, 시험 도구보다 먼저 만듭니다.
+                InstallPresentationPlayer(catalog);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 // 3) 개발 시험 도구(출시 빌드 제외).
                 InstallEditorTests(catalog);
@@ -388,6 +391,7 @@ namespace HumanGhost.Gameplay.Preview
             actions.Add(() => { var view = _enemyView; _enemyView = null; view?.Dispose(); });
             actions.Add(DisconnectDialogues);
             actions.Add(DisconnectBossPhase);
+            actions.Add(DisconnectPresentation);
             actions.Add(DisconnectCutscenes);
             actions.Add(() => { var restart = _deathRestart; _deathRestart = null; restart?.Dispose(); });
             actions.Add(_presentation.Reset);
@@ -519,7 +523,7 @@ namespace HumanGhost.Gameplay.Preview
         {
             _loadingLocked = LoadingScreen.IsActive;
             // 잠금 조건은 여러 소유자의 상태를 모은 것이라 조립자가 계산하고, 적용은 입력 설치자가 맡습니다.
-            _playerInput?.ApplyLock(locked || _shrineRising || _walkInRoute != null || _bossPhaseRunning || _loadingLocked || _saveLocked || _leaving || _actor.IsDead || (_textbox != null && _textbox.IsOpen) || (_pause != null && _pause.IsOpen));
+            _playerInput?.ApplyLock(locked || _shrineRising || _walkInRoute != null || _bossPhaseRunning || _presentationLocked || _loadingLocked || _saveLocked || _leaving || _actor.IsDead || (_textbox != null && _textbox.IsOpen) || (_pause != null && _pause.IsOpen));
             _fields?.SetReady(!_loadingLocked && !_saveLocked && !_leaving);
             RefreshDialogueSkipHint();
         }
@@ -973,7 +977,7 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         // 사망·암전·해체·결박 가르기 중에는 열지 않습니다(O04·O04_1). 텍스트박스가 열려 있어도 열 수 있습니다.
-        private bool CanPause() => !_shrineRising && !_bossPhaseRunning && !(_bossActive && _boss.Actor.IsTransitioning) && (!_saveLocked || _saveFailed) && !_modalBlocked && !_leaving && !LoadingScreen.IsActive && _actor != null && !_actor.IsDead && !PreviewScreenFade.IsActive && _actor.CurrentState != StateKey.Execute && _actor.CurrentState != StateKey.Skill1;
+        private bool CanPause() => !_shrineRising && !_bossPhaseRunning && !_presentationLocked && !(_bossActive && _boss.Actor.IsTransitioning) && (!_saveLocked || _saveFailed) && !_modalBlocked && !_leaving && !LoadingScreen.IsActive && _actor != null && !_actor.IsDead && !PreviewScreenFade.IsActive && _actor.CurrentState != StateKey.Execute && _actor.CurrentState != StateKey.Skill1;
 
         private void ReturnToTitle()
         {
@@ -1125,6 +1129,8 @@ namespace HumanGhost.Gameplay.Preview
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_subscribed && TestFeatureGate.IsEnabled) _editorTests?.StepBossTests();
 #endif
+            // 연출은 게임 시간 정지(잠금 연출·일시정지)와 상관없이 멈추지 않는 시간으로 진행합니다.
+            _presentationPlayer?.Step(_realElapsedMilliseconds);
             if (_actor != null && _actor.CurrentState == StateKey.Execute) StepExecution(0);
             FlushMonsterRewards();
             ApplyPendingProgress();

@@ -52,6 +52,12 @@ namespace HumanGhost.Gameplay.Preview
         public static float TestZoomScale { get; private set; } = 1f;
         public static Vector2 TestPositionOffset { get; private set; } = Vector2.zero;
         public float BaseSize => _baseSize;
+        // 연출 재생기(PresentationPlayer)의 비추기·확대 보정입니다. 값은 연출 데이터에서 계산된 정수(만분율)이고 대입 때만 실수로 바꿉니다.
+        // 보정은 기존 따라가기 결과 위에 겹칩니다. 끄면(ClearPresentation) 기존 동작과 같습니다.
+        // [정수화 미적용 이유] 비추기 대상의 Unity 월드 위치(Transform 표시)입니다. 게임 판정에 쓰지 않습니다.
+        private Vector3 _presentationFocus, _presentationOffset;
+        private int _presentationFocusWeight;
+        private int _presentationScale = 10000;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetTestOverrides() { TestZoomScale = 1f; TestPositionOffset = Vector2.zero; }
@@ -63,6 +69,7 @@ namespace HumanGhost.Gameplay.Preview
             TestPositionOffset = offset;
             if (_camera == null) _camera = GetComponent<Camera>();
             _velocity = Vector2.zero;
+            _presentationOffset = Vector3.zero;
             if (_target != null || _fixed) transform.position = GetGoal() + _shakeOffset;
         }
 
@@ -77,8 +84,25 @@ namespace HumanGhost.Gameplay.Preview
         {
             if (_baseSize <= 0f) return;
             if (_camera == null) _camera = GetComponent<Camera>();
-            _camera.orthographicSize = _baseSize / TestZoomScale;
+            // [정수화 미적용 이유] orthographicSize는 Unity가 실수만 받습니다. 연출 배율(만분율 정수)은 이 대입 순간에만 바꿉니다.
+            _camera.orthographicSize = _baseSize / TestZoomScale * 10000f / _presentationScale;
         }
+
+        // focusWeight: 0 = 기존 구도, 10000 = 대상 구도. scale: 화면 배율 만분율(10000 = 그대로, 클수록 확대).
+        // 같은 값이 다시 오면 아무것도 하지 않습니다(프레임마다 불러도 됨).
+        public void SetPresentation(Vector3 focus, int focusWeight, int scale)
+        {
+            if (focusWeight < 0 || focusWeight > 10000) throw new System.ArgumentOutOfRangeException(nameof(focusWeight));
+            if (scale < 5000 || scale > 20000) throw new System.ArgumentOutOfRangeException(nameof(scale));
+            _presentationFocus = focus;
+            _presentationFocusWeight = focusWeight;
+            if (scale == _presentationScale) return;
+            _presentationScale = scale;
+            ApplySize();
+        }
+
+        // 연출이 어떻게 끝나든 재생기가 부릅니다. 다음 프레임부터 기존 따라가기로 부드럽게 돌아갑니다.
+        public void ClearPresentation() => SetPresentation(Vector3.zero, 0, 10000);
 
         // 스테이지를 조립한 뒤 범위를 정하고 대상으로 바로 옮깁니다.
         public void SetArea(float minX, float maxX, float minY, float size)
@@ -89,7 +113,7 @@ namespace HumanGhost.Gameplay.Preview
             _camera = GetComponent<Camera>();
             _baseSize = size;
             ApplySize();
-            _velocity = Vector2.zero;
+            _velocity = Vector2.zero; _presentationOffset = Vector3.zero;
             if (_target != null) transform.position = GetGoal();
         }
 
@@ -101,7 +125,7 @@ namespace HumanGhost.Gameplay.Preview
             _camera = GetComponent<Camera>();
             _baseSize = size;
             ApplySize();
-            _velocity = Vector2.zero;
+            _velocity = Vector2.zero; _presentationOffset = Vector3.zero;
             transform.position = GetGoal();
         }
 
@@ -114,6 +138,16 @@ namespace HumanGhost.Gameplay.Preview
             _shakeClock = default;
         }
 
+        // 연출용 흔들림입니다. 진행 중인 흔들림이 지금 더 세면 바꾸지 않습니다(흔들림이 겹치면 가장 센 값 하나, 설계 11.2).
+        public void ShakeStrongest(float strength, int milliseconds)
+        {
+            if (!ShakeEnabled) return;
+            float current = _shakeRemainingMilliseconds > 0 && _shakeDurationMilliseconds > 0
+                ? _shakeStrength * (_shakeRemainingMilliseconds / (float)_shakeDurationMilliseconds) : 0f;
+            if (current > strength) return;
+            Shake(strength, milliseconds);
+        }
+
         private void Awake()
         {
             _camera = GetComponent<Camera>();
@@ -123,7 +157,7 @@ namespace HumanGhost.Gameplay.Preview
             if (_target != null) _player = _target.GetComponentInParent<PlayerRuntime>();
             if (_player != null) _input = _player.GetComponent<PlayerLocomotionInput>();
         }
-        private void OnEnable() { ResetFocus(); if (_target != null) transform.position = GetGoal(); }
+        private void OnEnable() { ResetFocus(); _presentationOffset = Vector3.zero; if (_target != null) transform.position = GetGoal(); }
 
         private void ResetFocus()
         {
@@ -163,13 +197,23 @@ namespace HumanGhost.Gameplay.Preview
             if (_target == null) return;
             UpdateFocus(_lookClock.AdvanceFrame(Time.deltaTime));
             Vector3 goal = GetGoal();
-            Vector3 position = transform.position - _shakeOffset;
+            // 지난 프레임에 더한 흔들림·연출 비추기 이동을 빼고 따라가기 위치만 이어 갑니다(겹쳐 누적되지 않게).
+            Vector3 position = transform.position - _shakeOffset - _presentationOffset;
             // 일시정지·히트스톱의 경과 시간 0에서는 SmoothDamp가 NaN을 낼 수 있습니다.
             if (Time.deltaTime > 0f)
             {
                 position.x = Mathf.SmoothDamp(position.x, goal.x, ref _velocity.x, _smoothMilliseconds / 1000f);
                 position.y = Mathf.SmoothDamp(position.y, goal.y, ref _velocity.y, (_lookBlendRemainingMilliseconds > 0 ? 300 : _smoothMilliseconds) / 1000f);
             }
+            // 연출 비추기는 따라가기 결과에서 대상 구도로 세기만큼 옮깁니다. 잠금 연출의 정지(Time.deltaTime 0) 중에도 움직입니다.
+            Vector3 framed = position;
+            if (_presentationFocusWeight > 0 && !_fixed)
+            {
+                Vector3 focusGoal = Compose(_presentationFocus.x, _presentationFocus.y, 0);
+                // [정수화 미적용 이유] Transform 보간 비율(만분율 정수를 Unity 위치 계산에 넘기는 순간)입니다.
+                framed = Vector3.Lerp(position, focusGoal, _presentationFocusWeight / 10000f);
+            }
+            _presentationOffset = framed - position;
             _shakeOffset = Vector3.zero;
             if (_shakeRemainingMilliseconds > 0)
             {
@@ -177,7 +221,7 @@ namespace HumanGhost.Gameplay.Preview
                 float strength = _shakeStrength * (_shakeRemainingMilliseconds / (float)_shakeDurationMilliseconds);
                 _shakeOffset = new Vector3(UnityEngine.Random.Range(-strength, strength), UnityEngine.Random.Range(-strength, strength), 0f);
             }
-            transform.position = position + _shakeOffset;
+            transform.position = framed + _shakeOffset;
         }
 
         private Vector3 GetGoal()

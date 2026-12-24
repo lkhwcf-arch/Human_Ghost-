@@ -56,6 +56,7 @@ internal static class Program
             TelemetryChecks.Run(args[0], Check);
             await TelemetryTransportChecks.RunAsync(Check);
             CutsceneChecks.Run(Check);
+            PresentationChecks.Run(Check);
             DemoEndingChecks.Run(Check);
             DialogueChecks.Run(Check);
             SaveChecks.Run(Check);
