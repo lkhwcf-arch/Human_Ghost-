@@ -49,7 +49,10 @@ namespace HumanGhost.Data.Infrastructure
             await loader.LoadCsvAsync<PlayerAction>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<PlayerLevel>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Popup>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<PresentationColor>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<PresentationCue>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<PresentationMask>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<PresentationVfx>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Resource>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<ResourceStep>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<RuleSet>(catalog, row => row.ID, token);

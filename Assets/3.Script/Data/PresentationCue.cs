@@ -6,13 +6,29 @@ namespace HumanGhost.Data.Definitions
         public int ID { get; }
         public string SourceKind { get; }
         public int SourceID { get; }
-        public string VfxKey { get; }
-        public PresentationCue(int id, string sourceKind, int sourceID, string vfxKey)
+        public int ConditionSetID { get; }
+        public int SequenceID { get; }
+        public int VfxID { get; }
+        public int SoundID { get; }
+        public int ShakeStrength { get; }
+        public int ShakeMs { get; }
+        public int Priority { get; }
+        public int Weight { get; }
+        public string PlayMode { get; }
+        public PresentationCue(int id, string sourceKind, int sourceID, int conditionSetID, int sequenceID, int vfxID, int soundID, int shakeStrength, int shakeMs, int priority, int weight, string playMode)
         {
             ID = id;
             SourceKind = sourceKind;
             SourceID = sourceID;
-            VfxKey = vfxKey;
+            ConditionSetID = conditionSetID;
+            SequenceID = sequenceID;
+            VfxID = vfxID;
+            SoundID = soundID;
+            ShakeStrength = shakeStrength;
+            ShakeMs = shakeMs;
+            Priority = priority;
+            Weight = weight;
+            PlayMode = playMode;
         }
     }
 }
