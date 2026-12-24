@@ -1,0 +1,32 @@
+{
+  "_note": "[임시] 쇄문아비 등장 짧게(이미 본 뒤): 띠 + 비추기 + 이름, 1.5초",
+  "SequenceID": 50004,
+  "CanSkip": true,
+  "Tracks": [
+    {
+      "Type": "Camera",
+      "Action": "Letterbox",
+      "StartMs": 0,
+      "InMs": 200,
+      "HoldMs": 1100,
+      "OutMs": 200,
+      "Size": 1000
+    },
+    {
+      "Type": "Camera",
+      "Action": "Focus",
+      "StartMs": 0,
+      "InMs": 300,
+      "HoldMs": 800,
+      "OutMs": 300,
+      "Target": "Source",
+      "Ease": "InOut"
+    },
+    {
+      "Type": "Text",
+      "StartMs": 300,
+      "DurationMs": 1000,
+      "TextID": 30006
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "_note": "[임시] 쇄문아비 최후: 띠 + 비추기, 해체 순간 흰 번쩍·최대 흔들림·보스 사망음, 먹빛으로 닫힘, 3초",
+  "SequenceID": 50008,
+  "CanSkip": true,
+  "Tracks": [
+    {
+      "Type": "Camera",
+      "Action": "Letterbox",
+      "StartMs": 0,
+      "InMs": 300,
+      "HoldMs": 2400,
+      "OutMs": 300,
+      "Size": 1200
+    },
+    {
+      "Type": "Camera",
+      "Action": "Focus",
+      "StartMs": 0,
+      "InMs": 400,
+      "HoldMs": 2000,
+      "OutMs": 600,
+      "Target": "Source",
+      "Ease": "InOut"
+    },
+    {
+      "Type": "Sound",
+      "StartMs": 800,
+      "SoundID": 3043
+    },
+    {
+      "Type": "Screen",
+      "Action": "Flash",
+      "StartMs": 800,
+      "DurationMs": 120,
+      "ColorID": 56003,
+      "Strength": 8000
+    },
+    {
+      "Type": "Camera",
+      "Action": "Shake",
+      "StartMs": 800,
+      "DurationMs": 400,
+      "Strength": 35
+    },
+    {
+      "Type": "Screen",
+      "Action": "Fade",
+      "StartMs": 1500,
+      "InMs": 600,
+      "HoldMs": 300,
+      "OutMs": 600,
+      "ColorID": 56002,
+      "Strength": 6000
+    }
+  ]
+}

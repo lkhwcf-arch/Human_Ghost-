@@ -1,0 +1,47 @@
+{
+  "_note": "[임시] 사망: 붉은 번쩍·흔들림 뒤 먹빛으로 꺼짐, 3.4초",
+  "SequenceID": 50007,
+  "CanSkip": true,
+  "Tracks": [
+    {
+      "Type": "Screen",
+      "Action": "Flash",
+      "StartMs": 0,
+      "DurationMs": 150,
+      "ColorID": 56001,
+      "Strength": 5000
+    },
+    {
+      "Type": "Camera",
+      "Action": "Shake",
+      "StartMs": 0,
+      "DurationMs": 300,
+      "Strength": 14
+    },
+    {
+      "Type": "Sound",
+      "StartMs": 0,
+      "SoundID": 3015
+    },
+    {
+      "Type": "Screen",
+      "Action": "Tint",
+      "StartMs": 0,
+      "InMs": 400,
+      "HoldMs": 1200,
+      "OutMs": 0,
+      "ColorID": 56001,
+      "Strength": 3000
+    },
+    {
+      "Type": "Screen",
+      "Action": "Fade",
+      "StartMs": 1000,
+      "InMs": 1200,
+      "HoldMs": 600,
+      "OutMs": 600,
+      "ColorID": 56002,
+      "Strength": 10000
+    }
+  ]
+}

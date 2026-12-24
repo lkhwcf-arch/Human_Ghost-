@@ -1,0 +1,27 @@
+{
+  "_note": "[임시] 피의 기억: 먹빛으로 어두워지며 붉게 물듦, 2.5초. 붉은 피·검은 피 구분은 BloodMemory 행이 생기면 나눔",
+  "SequenceID": 50006,
+  "CanSkip": true,
+  "Tracks": [
+    {
+      "Type": "Screen",
+      "Action": "Fade",
+      "StartMs": 0,
+      "InMs": 500,
+      "HoldMs": 1500,
+      "OutMs": 500,
+      "ColorID": 56002,
+      "Strength": 6000
+    },
+    {
+      "Type": "Screen",
+      "Action": "Tint",
+      "StartMs": 0,
+      "InMs": 500,
+      "HoldMs": 1500,
+      "OutMs": 500,
+      "ColorID": 56001,
+      "Strength": 2000
+    }
+  ]
+}

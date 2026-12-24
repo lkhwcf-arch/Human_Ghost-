@@ -1,0 +1,22 @@
+{
+  "_note": "[임시] 서낭당: 등불색이 667ms 동안 차오르고 1500ms 유지, 500ms에 걸쳐 빠짐(전체 2667ms)",
+  "SequenceID": 50002,
+  "CanSkip": false,
+  "Tracks": [
+    {
+      "Type": "Screen",
+      "Action": "Tint",
+      "StartMs": 0,
+      "InMs": 667,
+      "HoldMs": 1500,
+      "OutMs": 500,
+      "ColorID": 56004,
+      "Strength": 3000
+    },
+    {
+      "Type": "Sound",
+      "StartMs": 0,
+      "SoundID": 3023
+    }
+  ]
+}

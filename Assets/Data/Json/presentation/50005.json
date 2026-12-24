@@ -1,0 +1,36 @@
+{
+  "_note": "[임시] 쇄문아비 2페이즈: 비추기 + 붉은 번쩍 + 강한 흔들림 + 보스 피격음(포효 소리 들어오기 전 대용), 1.6초",
+  "SequenceID": 50005,
+  "CanSkip": true,
+  "Tracks": [
+    {
+      "Type": "Camera",
+      "Action": "Focus",
+      "StartMs": 0,
+      "InMs": 300,
+      "HoldMs": 1000,
+      "OutMs": 300,
+      "Target": "Source"
+    },
+    {
+      "Type": "Sound",
+      "StartMs": 200,
+      "SoundID": 3062
+    },
+    {
+      "Type": "Screen",
+      "Action": "Flash",
+      "StartMs": 200,
+      "DurationMs": 200,
+      "ColorID": 56001,
+      "Strength": 6000
+    },
+    {
+      "Type": "Camera",
+      "Action": "Shake",
+      "StartMs": 200,
+      "DurationMs": 500,
+      "Strength": 25
+    }
+  ]
+}

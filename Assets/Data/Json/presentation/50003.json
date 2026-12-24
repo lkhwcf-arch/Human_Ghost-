@@ -1,0 +1,44 @@
+{
+  "_note": "[임시] 쇄문아비 등장 전체: 위아래 띠 + 보스 비추기 + 보스 피격음·흔들림 + 이름, 2.8초",
+  "SequenceID": 50003,
+  "CanSkip": true,
+  "Tracks": [
+    {
+      "Type": "Camera",
+      "Action": "Letterbox",
+      "StartMs": 0,
+      "InMs": 300,
+      "HoldMs": 2200,
+      "OutMs": 300,
+      "Size": 1000
+    },
+    {
+      "Type": "Camera",
+      "Action": "Focus",
+      "StartMs": 0,
+      "InMs": 600,
+      "HoldMs": 1600,
+      "OutMs": 500,
+      "Target": "Source",
+      "Ease": "InOut"
+    },
+    {
+      "Type": "Sound",
+      "StartMs": 1000,
+      "SoundID": 3062
+    },
+    {
+      "Type": "Camera",
+      "Action": "Shake",
+      "StartMs": 1100,
+      "DurationMs": 400,
+      "Strength": 25
+    },
+    {
+      "Type": "Text",
+      "StartMs": 1200,
+      "DurationMs": 1400,
+      "TextID": 30006
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "_note": "[임시] 처치 B안: 번쩍 + 흔들림 + 화면 전체 붉은 물듦(피 튀김 마스크 전 대용), 약 0.5초",
+  "SequenceID": 50001,
+  "CanSkip": false,
+  "Tracks": [
+    {
+      "Type": "Screen",
+      "Action": "Flash",
+      "StartMs": 0,
+      "DurationMs": 80,
+      "ColorID": 56003,
+      "Strength": 4000
+    },
+    {
+      "Type": "Camera",
+      "Action": "Shake",
+      "StartMs": 0,
+      "DurationMs": 200,
+      "Strength": 14
+    },
+    {
+      "Type": "Screen",
+      "Action": "Tint",
+      "StartMs": 0,
+      "InMs": 60,
+      "HoldMs": 120,
+      "OutMs": 300,
+      "ColorID": 56001,
+      "Strength": 2500
+    },
+    {
+      "Type": "Sound",
+      "StartMs": 0,
+      "SoundID": 3013
+    }
+  ]
+}
