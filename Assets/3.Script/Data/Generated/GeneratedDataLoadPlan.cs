@@ -94,6 +94,17 @@ namespace HumanGhost.Data.Infrastructure
             catalog.RegisterDefinition(new ShrineDefinitions(shrineLevel, shrineStats));
             var galimgilReader = new HumanGhost.Data.Mapping.GalimgilDefinitionReader();
             catalog.RegisterDefinition(await loader.ReadJsonAsync("galimgil_reward", galimgilReader.Read, token));
+            var presentationReader = new HumanGhost.Data.Mapping.PresentationSequenceReader();
+            var presentationSequences = new System.Collections.Generic.List<PresentationSequence>(8);
+            presentationSequences.Add(await loader.ReadJsonAsync("50001", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50002", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50003", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50004", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50005", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50006", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50007", presentationReader.Read, token));
+            presentationSequences.Add(await loader.ReadJsonAsync("50008", presentationReader.Read, token));
+            catalog.Register(new DataTable<PresentationSequence>(presentationSequences, row => row.SequenceID));
             await Task.CompletedTask;
             return catalog;
         }
