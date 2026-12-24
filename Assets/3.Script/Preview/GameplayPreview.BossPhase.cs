@@ -15,12 +15,15 @@ namespace HumanGhost.Gameplay.Preview
         private bool _bossPhaseRunning, _bossPhasePaused;
         private int _bossPhaseLine;
         private int _bossPhaseElapsedMilliseconds;
+        // 2페이즈 상태(BossState) ID입니다. 연출 사건 BOSS_PHASE_CHANGED의 대상 ID로 보냅니다.
+        private int _bossPhaseTwoState;
 
         // 2페이즈 뷰 연결(카메라·걷기 소리·경고 범위)은 EnemyViewInstaller가 소유합니다. 여기서는 전환 진행과 대사만 맡습니다.
         private void ConnectBossPhaseData()
         {
             // 2페이즈 대사는 이 보스의 첫 분노 상태(Phase 1 이상 중 가장 앞) 진입 대사입니다. 상태 ID를 코드에 두지 않습니다(11/19, 조건 규칙 감사 3.9).
             int phaseTwoState = _boss.Actor.Definition.States.Where(state => state.Phase > 0).OrderBy(state => state.Phase).First().ID;
+            _bossPhaseTwoState = phaseTwoState;
             _bossPhaseDialogue = _catalog.GetTable<Dialogue>().All.Single(row => row.TriggerType == "BOSS_STATE_ENTER" && row.TriggerTargetID == phaseTwoState);
             string file = System.IO.Path.GetFileNameWithoutExtension(_bossPhaseDialogue.LineFile);
             var asset = _data.Assets.JsonFiles.Single(row => row != null && row.name == file);
@@ -38,9 +41,11 @@ namespace HumanGhost.Gameplay.Preview
             if (!_bossPhaseRunning)
             {
                 if (_modalBlocked || _saveLocked || _leaving || LoadingScreen.IsActive || (_textbox != null && _textbox.IsOpen)) return true;
+                // 연출 사건을 먼저 보냅니다. 흔들림·번쩍은 연출 데이터가 정합니다(설계 11.2: 직접 재생하던 카메라 흔들림 제거).
+                // 잠금 연출이면 게임 시간이 멈추므로, 아래 700ms 대기는 연출이 끝난 뒤부터 셉니다.
+                SendBossPhasePresentation();
                 _bossPhaseRunning = true; _bossPhaseElapsedMilliseconds = 0; _bossPhaseLine = 0;
                 _actor.SetCutsceneDamageBlocked(true); SetGameInputLocked(true);
-                _followCamera?.Shake(.35f,250);
                 _enemyView?.FlashBossTransition();
             }
             if (_modalBlocked || _saveLocked || _leaving || LoadingScreen.IsActive) return true;
@@ -68,7 +73,8 @@ namespace HumanGhost.Gameplay.Preview
             _bossPhasePaused = false;
             if (!_bossPhaseRunning) return;
             _bossPhaseRunning = false;
-            _actor?.SetCutsceneDamageBlocked(false);
+            // 잠금 연출이 아직 진행 중이면 피해 차단을 유지합니다(두 소유자 중 하나라도 있으면 차단).
+            _actor?.SetCutsceneDamageBlocked(_presentationLocked);
             if (_input != null && _actor != null) SetGameInputLocked(false);
         }
     }

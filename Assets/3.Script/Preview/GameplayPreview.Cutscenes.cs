@@ -73,7 +73,9 @@ namespace HumanGhost.Gameplay.Preview
             if (HasPendingDialogue || _ending == null || _ending.Phase != DemoEndingPhase.Waiting || _endingCutsceneId == 0 || !_progress.HasDefeatedBoss(_stageId)
                 || _afterCutscene != null || _modalBlocked || _saveLocked || _leaving || _actor.IsDead
                 || (_textbox != null && _textbox.IsOpen)
-                || _actor.CurrentState == HumanGhost.Data.Definitions.StateKey.Execute) return;
+                || _actor.CurrentState == HumanGhost.Data.Definitions.StateKey.Execute
+                // 보스 최후 연출이 재생 중이면 끝날 때까지 기다립니다(설계 10.6). 연출이 없거나 실패해도 아래 대기 뒤 엔딩은 그대로 진행합니다.
+                || (_presentationPlayer != null && _presentationPlayer.IsPlaying)) return;
             // 1114 A2: 처치(처형·대화 종료 포함) 뒤 정해진 시간이 지나야 영상을 시작합니다.
             _endingWaitMilliseconds += Math.Min(_gameElapsedMilliseconds, _endingDelayMs - _endingWaitMilliseconds);
             if (_endingWaitMilliseconds < _endingDelayMs || (_audio != null && _audio.IsMusicFadingOut)) return;

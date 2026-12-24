@@ -7,5 +7,10 @@ namespace HumanGhost.Gameplay
         public const string BossEncounterStarted = "BOSS_ENCOUNTER_STARTED";
         public const string GateOpened = "GATE_OPENED";
         public const string ShrineRest = "SHRINE_REST";
+        public const string UnitDefeated = "UNIT_DEFEATED";
+        public const string UnitExecuted = "UNIT_EXECUTED";
+        public const string PlayerDied = "PLAYER_DIED";
+        public const string BossPhaseChanged = "BOSS_PHASE_CHANGED";
+        public const string PlayerLandedHard = "PLAYER_LANDED_HARD";
     }
 }

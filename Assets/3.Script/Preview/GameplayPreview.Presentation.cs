@@ -1,4 +1,6 @@
+using HumanGhost.Data.Definitions;
 using HumanGhost.Data.Storage;
+using HumanGhost.Gameplay.Adapters;
 using HumanGhost.Gameplay.Presentation;
 using UnityEngine;
 using UnityEngine.UI;
@@ -32,7 +34,8 @@ namespace HumanGhost.Gameplay.Preview
         {
             if (_presentationLocked == locked) return;
             _presentationLocked = locked;
-            _actor?.SetCutsceneDamageBlocked(locked);
+            // 보스 2페이즈 진행도 피해를 막으므로 둘 중 하나라도 있으면 막아 둡니다.
+            _actor?.SetCutsceneDamageBlocked(locked || _bossPhaseRunning);
             if (_speed != null) _speed.State.SetPauseOwner(_presentationPauseOwner, locked);
             if (_input != null && _actor != null) SetGameInputLocked(locked);
         }
@@ -65,6 +68,53 @@ namespace HumanGhost.Gameplay.Preview
         private void SendShrineRestPresentation()
         {
             if (_presentationPlayer != null && _player != null) _presentationPlayer.TryPlay(PresentationEventKind.ShrineRest, 0, _player.transform.position);
+        }
+
+        // ---- 전투 사건(12/24 연결) ----
+        // 처치·해체는 보상 확정 뒤 한 번 보냅니다. 해체로 쓰러뜨리면 UNIT_EXECUTED만 보냅니다(사건 하나에 연출 하나).
+        private void SendMonsterDefeatPresentation(MonsterActor actor, MonsterRuntime runtime)
+        {
+            if (_presentationPlayer == null || actor == null) return;
+            Vector3 position = runtime != null ? runtime.transform.position : _player.transform.position;
+            _presentationPlayer.TryPlay(actor.WasExecuted ? PresentationEventKind.UnitExecuted : PresentationEventKind.UnitDefeated,
+                actor.Definition.ID, position);
+        }
+
+        // 2페이즈 전환이 시작될 때 StepBossPhase가 부릅니다. 대상 ID는 2페이즈 BossState ID입니다.
+        private void SendBossPhasePresentation()
+        {
+            if (_presentationPlayer != null && _bossPhaseTwoState != 0)
+                _presentationPlayer.TryPlay(PresentationEventKind.BossPhaseChanged, _bossPhaseTwoState, _boss.transform.position);
+        }
+
+        // 지난 프레임 상태와 비교해 "바뀐 순간"에 한 번만 보냅니다. 전투 코어·이동 코드를 바꾸지 않고 상태만 읽습니다.
+        private bool _playerDeathSent, _playerLanding, _bossDefeatSent, _bossExecuting;
+
+        // 조립자 LateUpdate에서 연출 진행 바로 뒤에 부릅니다.
+        private void StepCombatPresentationEvents()
+        {
+            if (_presentationPlayer == null || !_subscribed || _actor == null) return;
+            // 사망: 몬스터에 의한 사망과 낙사를 나누지 않습니다(12/24 확정). 방(씬)마다 한 번입니다.
+            if (_actor.IsDead && !_playerDeathSent)
+            {
+                _playerDeathSent = true;
+                _presentationPlayer.TryPlay(PresentationEventKind.PlayerDied, 0, _player.transform.position);
+            }
+            // 세게 착지: 데이터의 LandFallHeight를 넘어 착지 동작(Land)이 시작된 순간입니다.
+            bool landing = _actor.CurrentState == StateKey.Land;
+            if (landing && !_playerLanding) _presentationPlayer.TryPlay(PresentationEventKind.PlayerLandedHard, 0, _player.transform.position);
+            _playerLanding = landing;
+            // 보스 처치: 해체 중(Execute)이던 보스가 쓰러지면 해체, 아니면 처치입니다. 대상 ID는 보스 UnitStat ID입니다.
+            if (_bossActive && _boss.Actor != null && !_bossDefeatSent)
+            {
+                if (_boss.Actor.IsDead)
+                {
+                    _bossDefeatSent = true;
+                    _presentationPlayer.TryPlay(_bossExecuting ? PresentationEventKind.UnitExecuted : PresentationEventKind.UnitDefeated,
+                        _boss.Actor.Definition.ID, _boss.transform.position);
+                }
+                _bossExecuting = _boss.Actor.CurrentState == StateKey.Execute;
+            }
         }
 
         // ReleaseLifetime에서 부릅니다. Dispose가 진행 중 연출을 취소하고 잠금·화면·카메라를 되돌립니다.

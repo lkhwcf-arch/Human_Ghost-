@@ -25,8 +25,9 @@ namespace HumanGhost.Gameplay.Preview
         private bool _shrineCheckPending;
         private bool _shrineSaving;
         private bool _levelApplyPending, _upgradesApplyPending;
-        private readonly System.Collections.Generic.Queue<(MonsterActor Actor, MonsterSpawnId Spawn)> _pendingMonsterRewards =
-            new System.Collections.Generic.Queue<(MonsterActor, MonsterSpawnId)>();
+        // Runtime은 연출 사건(UNIT_DEFEATED·UNIT_EXECUTED)의 위치에만 씁니다. 몬스터 수명은 스테이지가 소유합니다.
+        private readonly System.Collections.Generic.Queue<(MonsterActor Actor, MonsterSpawnId Spawn, MonsterRuntime Runtime)> _pendingMonsterRewards =
+            new System.Collections.Generic.Queue<(MonsterActor, MonsterSpawnId, MonsterRuntime)>();
         private bool _grantingMonsterRewards, _monsterRewardsFailed;
 
         private void ConnectProgress()
@@ -57,12 +58,13 @@ namespace HumanGhost.Gameplay.Preview
             if (_stage == null) return;
             foreach (var pair in _stage.MonsterIds)
             {
-                MonsterActor actor = pair.Key.Actor;
+                MonsterRuntime runtime = pair.Key;
+                MonsterActor actor = runtime.Actor;
                 MonsterSpawnId id = pair.Value;
                 Action<int> changed = scope.Guard<int>(health =>
                 {
                     // 사망 알림 안에서 다른 코어 명령을 호출하지 않습니다. 처형 양쪽 정리 뒤 조립자가 지급합니다.
-                    if (health == 0 && !_progress.HasDefeatedMonster(id)) _pendingMonsterRewards.Enqueue((actor, id));
+                    if (health == 0 && !_progress.HasDefeatedMonster(id)) _pendingMonsterRewards.Enqueue((actor, id, runtime));
                 });
                 scope.Add(() => actor.HealthChanged -= changed); actor.HealthChanged += changed;
             }
@@ -79,10 +81,12 @@ namespace HumanGhost.Gameplay.Preview
                     var pending = _pendingMonsterRewards.Peek();
                     try
                     {
-                        if (!_progress.HasDefeatedMonster(pending.Spawn) &&
-                            !_progress.Rewards.TryGrant(pending.Spawn, pending.Actor.Definition.ID, _progress,
+                        bool granting = !_progress.HasDefeatedMonster(pending.Spawn);
+                        if (granting && !_progress.Rewards.TryGrant(pending.Spawn, pending.Actor.Definition.ID, _progress,
                                 pending.Actor.WasExecuted ? _progress.Executions : null, _actor))
                             throw new InvalidOperationException($"몬스터 {pending.Actor.Definition.ID}의 보상을 확정하지 못했습니다.");
+                        // 보상·처치 기록이 확정된 뒤 연출 사건을 보냅니다(연출이 없어도 결과는 같음).
+                        if (granting) SendMonsterDefeatPresentation(pending.Actor, pending.Runtime);
                     }
                     finally
                     {

@@ -1132,6 +1132,7 @@ namespace HumanGhost.Gameplay.Preview
 #endif
             // 연출은 게임 시간 정지(잠금 연출·일시정지)와 상관없이 멈추지 않는 시간으로 진행합니다.
             _presentationPlayer?.Step(_realElapsedMilliseconds);
+            StepCombatPresentationEvents();
             if (_actor != null && _actor.CurrentState == StateKey.Execute) StepExecution(0);
             FlushMonsterRewards();
             ApplyPendingProgress();
@@ -1155,7 +1156,8 @@ namespace HumanGhost.Gameplay.Preview
                 catch (Exception error) { Debug.LogException(error, this); }
             }
             _facing = _actor.Facing;
-            _deathRestart?.Step(_actor, Time.deltaTime);
+            // 사망 연출이 재생 중이면 재시작(암전·다시 읽기)을 연출이 끝날 때까지 미룹니다.
+            if (_presentationPlayer == null || !_presentationPlayer.IsPlaying) _deathRestart?.Step(_actor, Time.deltaTime);
             StepExecution(_gameElapsedMilliseconds);
             // 몹 이동 한계는 Inspector tile_x100 정수에서 바로 정수 좌표로 바꿉니다.
             long stageHalfWidth = IntegerPosition.FromData(_stageHalfWidthUnits);
