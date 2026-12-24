@@ -53,7 +53,10 @@ MonoBehaviour:
   - {fileID: 4900000, guid: c4971aa879f7c4e48bb74ca6da3505e3, type: 3}
   - {fileID: 4900000, guid: 272dd77f16a0700449facdca2e482a46, type: 3}
   - {fileID: 4900000, guid: aec8f4a51a115ac4799e0d4753d5f22b, type: 3}
+  - {fileID: 4900000, guid: 7a0186b22e334db5ab2f4f63fa39d497, type: 3}
   - {fileID: 4900000, guid: f2b5ca9973e0e38438b33b42a96f81cd, type: 3}
+  - {fileID: 4900000, guid: a1e1fc4fa9ca406eb8aaaa15f5ce1ac4, type: 3}
+  - {fileID: 4900000, guid: 90b35ce10aa54417a0d1d36fc7f3c8b7, type: 3}
   - {fileID: 4900000, guid: aa4034f09966c504e892133a1abdcc92, type: 3}
   - {fileID: 4900000, guid: 034c7a974d5ddd545837a54a39469a2b, type: 3}
   - {fileID: 4900000, guid: b9616e2f6353afc48b223107f9022380, type: 3}
@@ -84,6 +87,14 @@ MonoBehaviour:
   - {fileID: 4900000, guid: 41cd74967a0b2b24a993c009201ad2b2, type: 3}
   - {fileID: 4900000, guid: a53f8a68c9cd57241a84ad37714e746b, type: 3}
   - {fileID: 4900000, guid: 4d1e53961b384a889ea53893b357b795, type: 3}
+  - {fileID: 4900000, guid: f60f1cb5b67c4cc6b29b1e40e14e3924, type: 3}
+  - {fileID: 4900000, guid: 2c2d119aeaa440d0ab5c48b108450a03, type: 3}
+  - {fileID: 4900000, guid: a3454b8c2aa64f95b221ee560a185a64, type: 3}
+  - {fileID: 4900000, guid: 51a22626b90e4f8b967377e164275f35, type: 3}
+  - {fileID: 4900000, guid: afafadc4f512430494334b0e10308d21, type: 3}
+  - {fileID: 4900000, guid: 6e1be2634a634641a0ee8d98651d0079, type: 3}
+  - {fileID: 4900000, guid: f09236935d6447c79823b02861a253d7, type: 3}
+  - {fileID: 4900000, guid: b755ca25fec541faac01c14a8ed22ef3, type: 3}
   - {fileID: 4900000, guid: e447fd1c74e64024eb1974d05acfd0c2, type: 3}
   - {fileID: 4900000, guid: bf7813c6e5df2f6469184983ce557d5e, type: 3}
   - {fileID: 4900000, guid: 91a5aa591af221941b31f244f34dd30c, type: 3}
@@ -96,3 +107,16 @@ MonoBehaviour:
   - {fileID: 4900000, guid: bc4feb177f93c1344ad35bfc043ee872, type: 3}
   - {fileID: 4900000, guid: 1915457068f705bc0d798729f1e0206a, type: 3}
   - {fileID: 4900000, guid: d5bcb29a1de0e40d6b06cc440615c731, type: 3}
+  _presentationClips:
+  - _address: Assets/8.Audio/SFX/player_CriHit(1)
+    _clip: {fileID: 8300000, guid: 8231f1d70715a9f44af499a93fa380f4, type: 3}
+  - _address: Assets/8.Audio/SFX/player_Dead
+    _clip: {fileID: 8300000, guid: 4b6147c0cabfe374f983b35ae0e7609d, type: 3}
+  - _address: Assets/8.Audio/SFX/player_excute1
+    _clip: {fileID: 8300000, guid: 0e7c516d722dcf246af9859e74827ff7, type: 3}
+  - _address: Assets/8.Audio/SFX_261117/HG_Boss_Death
+    _clip: {fileID: 8300000, guid: d3de75b28bc446e44a1bc1c663dec68a, type: 3}
+  - _address: Assets/8.Audio/SFX_261117/HG_SFX_BOSS_HIT1
+    _clip: {fileID: 8300000, guid: 462e5bcc54e2bd245bc2399862c089a8, type: 3}
+  - _address: Assets/8.Audio/SFX_261117/HG_SFX_DOOR
+    _clip: {fileID: 8300000, guid: 231cde0ce36f791429cb1c8bd170a2a5, type: 3}

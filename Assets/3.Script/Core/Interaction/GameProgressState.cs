@@ -16,6 +16,14 @@ namespace HumanGhost.Gameplay
             _viewedDialogues.Add(id);
         }
         private readonly HashSet<int> _viewedCutscenes = new HashSet<int>();
+        // 끝까지 봤거나 스킵한 연출 시간표 ID입니다. 방 이동·사망 재시작에도 유지하며 아직 저장 파일에는 넣지 않습니다(다른 기록을 불러오면 비움).
+        private readonly HashSet<int> _viewedPresentations = new HashSet<int>();
+        public bool HasViewedPresentation(int id) => _viewedPresentations.Contains(id);
+        public void MarkPresentationViewed(int id)
+        {
+            if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
+            _viewedPresentations.Add(id);
+        }
         private readonly HashSet<int> _viewedNotices = new HashSet<int>();
         public int[] ViewedNotices => Copy(_viewedNotices);
         public bool HasViewedNotice(int id) => _viewedNotices.Contains(id);
@@ -95,6 +103,7 @@ namespace HumanGhost.Gameplay
             Replace(_activeShrines, snapshot.ActiveShrines);
             Replace(_viewedCutscenes, snapshot.ViewedCutscenes);
             Replace(_viewedNotices, snapshot.ViewedNotices);
+            _viewedPresentations.Clear();
             Replace(_defeatedMonsters, snapshot.DefeatedMonsters);
             CurrentStage = snapshot.StageId; ShrineId = snapshot.ShrineId;
             ArrivalAnchor = StageEntrance = null; ClearCarriedVitals();

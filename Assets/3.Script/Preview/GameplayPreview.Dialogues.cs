@@ -73,6 +73,8 @@ namespace HumanGhost.Gameplay.Preview
             {
                 _dialogues.Step();
                 if (!_subscribed || _dialogues.IsRunning || _dialogueQueue.Count == 0 || _modalBlocked || _saveLocked || _leaving ||
+                    // 잠금 연출 위에 대화를 겹쳐 열지 않습니다. 대기열은 남아 연출이 끝나면 열립니다.
+                    _presentationLocked ||
                     _actor.IsDead || _actor.CurrentState == StateKey.Execute || _textbox.IsOpen || LoadingScreen.IsActive) return;
                 int id = _dialogueQueue.Dequeue(); _queuedDialogues.Remove(id);
                 _dialogues.TryPlay(id, this);

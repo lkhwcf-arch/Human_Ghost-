@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using HumanGhost.Data.Csv;
 using HumanGhost.Data.Infrastructure;
+using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -53,8 +57,38 @@ namespace HumanGhost.Editor.Data
             var serialized = new SerializedObject(asset);
             SetReferences(serialized.FindProperty("_csvFiles"), "Assets/Data/Csv");
             SetReferences(serialized.FindProperty("_jsonFiles"), "Assets/Data/Json");
+            SetPresentationClips(serialized.FindProperty("_presentationClips"));
             if (serialized.ApplyModifiedPropertiesWithoutUndo()) AssetDatabase.SaveAssets();
             return asset;
+        }
+
+        // 연출 행과 시간표에 적힌 SoundID의 클립을 모읍니다. 기획자가 다른 소리 번호를 적어도 코드·프리팹 수정 없이 재생됩니다.
+        private static void SetPresentationClips(SerializedProperty property)
+        {
+            var ids = new HashSet<string>(ReadCsv("PresentationCue").Select(row => row.Get("SoundID")), StringComparer.Ordinal);
+            const string folder = "Assets/Data/Json/presentation";
+            if (Directory.Exists(folder))
+                foreach (string path in Directory.GetFiles(folder, "*.json"))
+                    foreach (JToken id in JObject.Parse(File.ReadAllText(path)).SelectTokens("Tracks[*].SoundID")) ids.Add(id.ToString());
+            string[] addresses = ReadCsv("Sound").Where(row => ids.Contains(row.Get("ID"))).Select(row => row.Get("Address"))
+                .Distinct(StringComparer.Ordinal).OrderBy(address => address, StringComparer.Ordinal).ToArray();
+            if (property.arraySize != addresses.Length) property.arraySize = addresses.Length;
+            for (int index = 0; index < addresses.Length; index++)
+            {
+                AudioClip clip = _audioExtensions.Select(extension => AssetDatabase.LoadAssetAtPath<AudioClip>(addresses[index] + extension))
+                    .FirstOrDefault(found => found != null);
+                if (clip == null) throw new BuildFailedException("연출이 쓰는 소리 파일을 찾지 못했습니다: " + addresses[index]);
+                SerializedProperty entry = property.GetArrayElementAtIndex(index);
+                SerializedProperty address = entry.FindPropertyRelative("_address"), reference = entry.FindPropertyRelative("_clip");
+                if (address.stringValue != addresses[index]) address.stringValue = addresses[index];
+                if (reference.objectReferenceValue != clip) reference.objectReferenceValue = clip;
+            }
+        }
+        private static readonly string[] _audioExtensions = { ".wav", ".ogg", ".mp3" };
+        private static IEnumerable<CsvRow> ReadCsv(string table)
+        {
+            string path = "Assets/Data/Csv/" + table + ".csv";
+            return new CsvParser().Read(File.ReadAllText(path), path).Rows;
         }
 
         private static void SetReferences(SerializedProperty property, string folder)

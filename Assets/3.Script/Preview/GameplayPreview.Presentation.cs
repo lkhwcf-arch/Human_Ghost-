@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace HumanGhost.Gameplay.Preview
 {
     // 연출 재생기(PresentationPlayer) 연결입니다. 조립자는 재생기를 만들고·프레임마다 진행시키고·해제하며, 잠금 연출의 잠금 조정자 역할을 합니다.
-    // 어떤 연출을 언제 재생할지는 데이터가 정합니다. 지금은 게임 사건을 아직 보내지 않으며 개발 시험 창(F8)의 "연출 시험"에서만 재생합니다(설계 9장 3단계 전).
+    // 어떤 연출을 언제 재생할지는 데이터가 정합니다. 게임 사건은 아래 두 묶음에서 보내고, 개발 시험 창(F8)의 "연출 시험"에서도 재생할 수 있습니다.
     public sealed partial class GameplayPreview
     {
         private PresentationPlayer _presentationPlayer;
@@ -22,11 +22,11 @@ namespace HumanGhost.Gameplay.Preview
             Text label = _textbox != null ? _textbox.GetComponentInChildren<Text>(true) : null;
             if (label == null || label.font == null)
             {
-                // 텍스트박스가 없는 확인 장면에서는 재생기를 두지 않습니다. 게임 사건 연결(3단계) 때 필수 연결로 바꿉니다.
+                // 텍스트박스가 없는 확인 장면에서는 재생기를 두지 않습니다. 사건을 보내는 쪽은 재생기가 없으면 아무것도 하지 않습니다.
                 Debug.LogWarning("텍스트박스 글꼴이 없어 연출 재생기를 연결하지 않았습니다.", this);
                 return;
             }
-            _presentationPlayer = new PresentationPlayer(catalog, _followCamera, _audio, _player, label.font, SetPresentationLocked, CanStartLockedPresentation);
+            _presentationPlayer = new PresentationPlayer(catalog, _progress, _followCamera, _audio, _player, label.font, SetPresentationLocked, CanStartLockedPresentation);
         }
 
         // 잠금 연출 공통 규칙(설계 10.5): 조작 잠금, 플레이어 피해 없음, 게임 시간 정지(적·함정·투사체 정지). 끝나면 모두 되돌립니다.

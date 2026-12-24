@@ -78,6 +78,8 @@ namespace HumanGhost.EditorTools
                 InputSystem.settings.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
                 ((InputActionAsset)Field(input, "_ownedAsset").GetValue(input)).devices = new InputDevice[] { keyboard };
                 Call(input, "OnDisable"); Call(input, "Subscribe");
+                // 대기 시간은 카메라 설정값을 그대로 읽어 경계(1ms 전·도달)를 확인합니다.
+                int delay = (int)Field(camera, "_lookDelayMilliseconds").GetValue(camera);
                 float scale = player.ToWorld(IntegerPosition.UnitsPerTile);
                 float Goal() => ((Vector3)Call(camera, "GetGoal")).y;
                 void Focus(int milliseconds) => Call(camera, "UpdateFocus", milliseconds);
@@ -103,11 +105,11 @@ namespace HumanGhost.EditorTools
                             : direction == 1 ? Key.W : Key.S;
                         Press(key);
                         Check(input.VerticalDirection == direction, layout + " 실제 InputAction 상하 입력 " + direction + " / 실제값 " + input.VerticalDirection);
-                        Focus(499);
-                        Check(Mathf.Abs(Goal() - baseline) < .001f, layout + " 499ms에는 시점 이동 없음");
+                        Focus(delay - 1);
+                        Check(Mathf.Abs(Goal() - baseline) < .001f, layout + " " + (delay - 1) + "ms에는 시점 이동 없음");
                         Focus(1);
                         Check(Mathf.Abs(Goal() - baseline - direction * (direction < 0 ? 6f : 3f) * scale) < .001f,
-                            layout + " 500ms에 카메라 목표 높이 " + direction * (direction < 0 ? 6f : 3f) * scale + " / 실제 변화 " + (Goal() - baseline));
+                            layout + " " + delay + "ms에 카메라 목표 높이 " + direction * (direction < 0 ? 6f : 3f) * scale + " / 실제 변화 " + (Goal() - baseline));
                         Press(); Focus(1);
                         Check(input.VerticalDirection == 0 && Mathf.Abs(Goal() - baseline) < .001f, layout + " 키 해제 후 기본 목표 높이 복귀");
                     }

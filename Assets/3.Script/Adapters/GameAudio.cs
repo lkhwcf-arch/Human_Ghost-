@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Threading;
+using HumanGhost.Data.Infrastructure;
 using HumanGhost.Data.Storage;
 using HumanGhost.Data.Definitions;
 using UnityEngine;
@@ -38,6 +39,8 @@ namespace HumanGhost.Gameplay.Adapters
         // 요청된 배경음악 Sound ID(0 = 없음)입니다. 표 연결 전 요청도 기억했다가 연결 시 시작합니다.
         private int _musicId;
         private IReadOnlyDataCatalog _catalog;
+        // 프리팹 목록 밖에서 받은 클립(연출 데이터용)입니다. 다시 켜질 때의 재연결에도 씁니다.
+        private IReadOnlyList<GameDataAssets.SoundClip> _extraClips;
         private readonly Dictionary<string, List<int>> _cueIds = new Dictionary<string, List<int>>();
 
         // 프리팹이 소유한 클립은 해제하지 않습니다. 미연결 주소는 기존 주소 공급자를 사용합니다.
@@ -80,7 +83,7 @@ namespace HumanGhost.Gameplay.Adapters
         // 다시 켜지면 표를 재연결해 요청된 배경음악·환경음을 다시 시작합니다.
         private void OnEnable()
         {
-            if (_catalog != null) ConnectTable(_catalog);
+            if (_catalog != null) ConnectTable(_catalog, _extraClips);
         }
 
         public void Apply(GameSettings settings)
@@ -91,7 +94,8 @@ namespace HumanGhost.Gameplay.Adapters
         }
 
         // 기존 문자열 호출은 유지하며 새 상황 어댑터는 이 사운드 ID 진입점을 사용합니다.
-        public void ConnectTable(IReadOnlyDataCatalog data)
+        // extraClips: 프리팹 소리 목록에 없어도 함께 준비할 클립입니다. 같은 주소는 프리팹 클립을 씁니다.
+        public void ConnectTable(IReadOnlyDataCatalog data, IReadOnlyList<GameDataAssets.SoundClip> extraClips = null)
         {
             if (_tablePlayer == null) _tablePlayer = GetComponent<TableSoundPlayer>();
             if (_tablePlayer == null) _tablePlayer = gameObject.AddComponent<TableSoundPlayer>();
@@ -112,12 +116,14 @@ namespace HumanGhost.Gameplay.Adapters
                 if (!group.Contains(sound.ID)) group.Add(sound.ID);
                 if (!ids.Contains(sound.ID)) ids.Add(sound.ID);
             }
+            for (int i = 0; extraClips != null && i < extraClips.Count; i++)
+                if (extraClips[i].Clip != null && !clips.ContainsKey(extraClips[i].Address)) clips.Add(extraClips[i].Address, extraClips[i].Clip);
             // 같은 음원 주소를 쓰는 다른 Sound 행(맵별 환경음 행 등)도 프리팹 클립으로 함께 준비합니다.
             foreach (Sound sound in sounds.All)
                 if (clips.ContainsKey(sound.Address) && !ids.Contains(sound.ID)) ids.Add(sound.ID);
-            _catalog = data;
+            _catalog = data; _extraClips = extraClips;
             _tablePlayer.Connect(data, new PrefabAudioSource(clips));
-            // 이 목록은 이미 프리팹에 들어 있는 클립뿐이라 준비가 즉시 끝납니다. 비동기 대기는 하지 않습니다.
+            // 이 목록은 이미 프리팹·에셋 목록이 참조하는 클립뿐이라 준비가 즉시 끝납니다. 비동기 대기는 하지 않습니다.
             Task preparation = _tablePlayer.PrepareAsync(ids);
             if (!preparation.IsCompleted) throw new InvalidOperationException("프리팹 소리 준비가 즉시 완료되지 않았습니다.");
             preparation.GetAwaiter().GetResult();

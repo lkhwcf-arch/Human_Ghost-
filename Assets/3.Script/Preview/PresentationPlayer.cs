@@ -17,7 +17,7 @@ namespace HumanGhost.Gameplay.Preview
     //
     // 수명: 조립자(GameplayPreview)가 맵 준비 때 만들고 ReleaseLifetime에서 Dispose합니다.
     // 화면(PresentationScreen)과 스킵 입력(SkipKeyInput)은 이 객체가 소유합니다. 표·카메라·소리는 빌려 쓰며 해제하지 않습니다.
-    // 메모리: 색·조건·대리자는 생성자에서 한 번 만들고, 프레임마다 할당하지 않습니다. "이미 봄" 기록은 이번 실행 동안만 유지합니다(저장 연결은 남은 작업).
+    // 메모리: 색·조건·대리자는 생성자에서 한 번 만들고, 프레임마다 할당하지 않습니다. "이미 봄" 기록은 방을 넘어 남는 GameProgressState가 소유합니다(저장 연결은 남은 작업).
     internal sealed class PresentationPlayer : IDisposable
     {
         public enum Result { Completed, Skipped, Cancelled, Failed }
@@ -33,7 +33,7 @@ namespace HumanGhost.Gameplay.Preview
         private readonly Action<bool> _setLocked;
         private readonly Func<bool> _canStartLocked;
         private readonly PresentationScreen _screen;
-        private readonly HashSet<int> _seen = new HashSet<int>();
+        private readonly GameProgressState _progress;
         private readonly HashSet<int> _warned = new HashSet<int>();
         private readonly System.Random _random = new System.Random();
         private readonly Func<int, bool> _conditionMet;
@@ -58,10 +58,12 @@ namespace HumanGhost.Gameplay.Preview
 
         // setLocked: 잠금 연출 시작(true)·끝(false)을 조립자(잠금 조정자)에 알립니다. 조작·피해·적 정지를 조립자가 적용합니다.
         // canStartLocked: 지금 잠금 연출을 시작해도 되는지(저장·로딩·대화·다른 잠금 중이 아닌지) 조립자가 답합니다.
-        public PresentationPlayer(IReadOnlyDataCatalog catalog, PreviewFollowCamera camera, GameAudio audio, PlayerRuntime player, Font font,
+        // progress: 재생기는 방마다 새로 만들어지므로 "이미 봄" 기록은 빌려 쓰는 진행 상태에 남깁니다.
+        public PresentationPlayer(IReadOnlyDataCatalog catalog, GameProgressState progress, PreviewFollowCamera camera, GameAudio audio, PlayerRuntime player, Font font,
             Action<bool> setLocked, Func<bool> canStartLocked)
         {
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            _progress = progress ?? throw new ArgumentNullException(nameof(progress));
             _player = player != null ? player : throw new ArgumentNullException(nameof(player));
             _setLocked = setLocked ?? throw new ArgumentNullException(nameof(setLocked));
             _canStartLocked = canStartLocked ?? throw new ArgumentNullException(nameof(canStartLocked));
@@ -72,7 +74,7 @@ namespace HumanGhost.Gameplay.Preview
             for (int i = 0; i < colors.Count; i++)
                 _colors.Add(colors[i].ID, new Color32((byte)colors[i].R, (byte)colors[i].G, (byte)colors[i].B, (byte)colors[i].A));
             _conditions = new PresentationConditions(catalog.GetTable<ConditionSet>().All, catalog.GetTable<Condition>().All,
-                (type, target) => type == "PRESENTATION_SEEN" ? _seen.Contains(target) ? 1 : 0 : (int?)null);
+                (type, target) => type == "PRESENTATION_SEEN" ? progress.HasViewedPresentation(target) ? 1 : 0 : (int?)null);
             _language = new LanguageTextSource(catalog);
             _conditionMet = _conditions.IsMet;
             _nextRandom = _random.Next;
@@ -246,7 +248,7 @@ namespace HumanGhost.Gameplay.Preview
             if (sequence == null) return;
             bool locked = _locked;
             _sequence = null; _cue = null; _locked = false; _skipRequested = false;
-            if (result == Result.Completed || result == Result.Skipped) _seen.Add(sequence.SequenceID);
+            if (result == Result.Completed || result == Result.Skipped) _progress.MarkPresentationViewed(sequence.SequenceID);
             SkipKeyInput skip = _skip;
             _skip = null;
             SubscriptionScope.Cleanup(

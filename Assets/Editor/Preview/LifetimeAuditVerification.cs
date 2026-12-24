@@ -58,8 +58,8 @@ namespace HumanGhost.EditorTools
                 monster.Initialize(data);
                 var driverType = typeof(GameplayPreview).Assembly.GetType("HumanGhost.Gameplay.Preview.PreviewMonsterDriver");
                 var driver = (IDisposable)Activator.CreateInstance(driverType, _flags, null,
-                    new object[] { monster, player, body, attack, 2, 1, 1f, null }, null);
-                var oldAttack = (Action<bool>)Field(monster.Actor, "AttackWindowChanged").GetValue(monster.Actor);
+                    new object[] { monster, player, body, attack, 2, 1, 1f, null, null }, null);
+                var oldAttack = (Action<bool>)Field(Field(monster.Actor, "_attackWindow").GetValue(monster.Actor), "Changed").GetValue(Field(monster.Actor, "_attackWindow").GetValue(monster.Actor));
                 Check(oldAttack != null, "일반몹 판정 이벤트 실제 연결");
                 driver.Dispose(); driver.Dispose();
                 oldAttack(true); oldAttack(false);
@@ -69,12 +69,12 @@ namespace HumanGhost.EditorTools
                 var bossBody = boss.GetComponentsInChildren<SpriteRenderer>(true).First(renderer => renderer.name == "Body");
                 var bossDriverType = typeof(GameplayPreview).Assembly.GetType("HumanGhost.Gameplay.Preview.PreviewBossDriver");
                 var bossDriver = (IDisposable)Activator.CreateInstance(bossDriverType, _flags, null,
-                    new object[] { boss, player, bossBody, body, 1f, 250, 400, 1000 }, null);
+                    new object[] { boss, player, bossBody, body, 1f }, null);
                 var oldAirborne = (Action<bool>)Field(boss.Combat, "AirborneChanged").GetValue(boss.Combat);
                 bossDriver.Dispose(); bossDriver.Dispose();
                 UnityEngine.Object.DestroyImmediate(boss.gameObject);
                 oldAirborne(true);
-                Call(bossDriver, "Step", 0.016f, -10f, 10f);
+                Call(bossDriver, "Step", 0.016f, IntegerPosition.FromData(-1000), IntegerPosition.FromData(1000));
                 Check(true, "보스 파괴 후 이전 공중 콜백·Step이 Unity 객체에 접근하지 않음");
 
                 int sounds = 0;

@@ -902,7 +902,7 @@ namespace HumanGhost.Gameplay.Preview
         private void ConnectGameLayer(IReadOnlyDataCatalog catalog)
         {
             GameSettings settings = GameSettingsStore.Load();
-            if (_audio != null) _audio.ConnectTable(catalog);
+            if (_audio != null) _audio.ConnectTable(catalog, _data.Assets != null ? _data.Assets.PresentationClips : null);
             if (_audio != null) _audio.Apply(settings);
             if (_followCamera != null) _followCamera.ShakeEnabled = settings.CameraShake;
             // 맵 배경음악은 Stage.BGM_Normal·BGM_Battle의 Sound ID가 정합니다(11/20 문자열 키에서 변경).
