@@ -10,7 +10,9 @@ namespace HumanGhost.Gameplay.Presentation
     public sealed class PresentationScreen : IDisposable
     {
         // 화면 배치 값입니다. 연출 내용(색·세기·시간·문구)은 데이터가 정하고, 여기서는 그릴 자리만 정합니다.
-        private const int _sortingOrder = 1500; // 게임 화면 위, PreviewScreenFade(2000) 아래
+        // 화면 층 순서: HUD(200)·컷씬(230) 위, 텍스트박스(500)·서낭당(640)·일시정지(650)·로딩(1000)·팝업 아래.
+        // 연출 색이 메뉴·대화 화면을 덮지 않고 게임 화면만 덮게 합니다.
+        private const int _sortingOrder = 240;
         private const int _fontSize = 44;
         private static readonly Color32 _letterboxColor = new Color32(0, 0, 0, 255);
         private static readonly Color32 _textColor = new Color32(235, 228, 214, 255);

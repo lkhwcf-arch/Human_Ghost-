@@ -71,7 +71,8 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         // 관문에 처음 닿을 때 한 번 안내하고, 결박 가르기 판정이 닿은 관문을 엽니다.
-        public void Step(PlayerActor actor, Bounds attack, Bounds player, System.Action onTouch)
+        // onOpened: 관문 하나가 열린 뒤(진행 기록·막힘 제거 완료) 그 관문 위치로 부릅니다. 연출 사건 GATE_OPENED에 씁니다.
+        public void Step(PlayerActor actor, Bounds attack, Bounds player, System.Action onTouch, System.Action<Vector3> onOpened)
         {
             // 좌우 여유(tile_x100)만큼 넓혀 안내 접근을 봅니다. Bounds(Unity)에 넣는 순간에만 월드로 바꿉니다. 이 파일의 관문 크기와 같이 1타일 = 월드 1입니다.
             Bounds near = new Bounds(player.center, player.size + new Vector3(_touchMarginUnits / 100f, 0f, 10f));
@@ -86,10 +87,12 @@ namespace HumanGhost.Gameplay.Preview
                 Gate gate = _gates[i];
                 Bounds area = new Bounds(gate.View.bounds.center, gate.View.bounds.size + Vector3.forward * 10f);
                 if (!area.Intersects(new Bounds(attack.center, attack.size + Vector3.forward * 10f))) continue;
+                Vector3 opened = gate.View.bounds.center;
                 _progress.OpenGate(gate.Id);
                 gate.Blocker.SetActive(false);
                 Object.Destroy(gate.Blocker);
                 _gates.RemoveAt(i);
+                onOpened?.Invoke(opened);
             }
         }
     }

@@ -1034,7 +1034,8 @@ namespace HumanGhost.Gameplay.Preview
             _stage?.StepAmbushes(_player);
             StepStageClear();
             StepSavePoint();
-            _gates?.Step(_actor, _attackWindow.bounds, _playerBody.bounds, ShowGateHint);
+            _gates?.Step(_actor, _attackWindow.bounds, _playerBody.bounds, ShowGateHint, _onGateOpened ??= OnGateOpenedPresentation);
+            StepBossEncounterPresentation();
             _combatFeedback?.Step(Time.unscaledDeltaTime);
         }
 

@@ -219,6 +219,8 @@ namespace HumanGhost.Gameplay.Preview
                 _progress.ActivateShrine(savePointId);
                 _savePoint.GetComponent<ShrineInteract>().SetActive(true);
                 if (rest) RestorePlayerVitals(_actor.MaxHealth, _actor.HerbCapacity);
+                // 휴식(체력·약초 회복)이 적용된 뒤 연출 사건을 보냅니다. 저장 완료를 기다리지 않습니다.
+                if (rest) SendShrineRestPresentation();
                 await flow.SaveAutomaticAsync(savePointId, rest);
                 if (rest && this != null && isActiveAndEnabled && ReferenceEquals(lifetime, _saveLifetime))
                 {

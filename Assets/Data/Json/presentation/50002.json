@@ -1,5 +1,5 @@
 {
-  "_note": "[임시] 서낭당: 등불색이 667ms 동안 차오르고 1500ms 유지, 500ms에 걸쳐 빠짐(전체 2667ms)",
+  "_note": "[임시] 서낭당: 등불색이 667ms 동안 차오르고 1500ms 유지, 500ms에 걸쳐 빠짐(전체 2667ms). 저장음은 기존 플레이어 소리(PLAYER_SAVE)가 내므로 소리 트랙 없음",
   "SequenceID": 50002,
   "CanSkip": false,
   "Tracks": [
@@ -12,11 +12,6 @@
       "OutMs": 500,
       "ColorID": 56004,
       "Strength": 3000
-    },
-    {
-      "Type": "Sound",
-      "StartMs": 0,
-      "SoundID": 3023
     }
   ]
 }
