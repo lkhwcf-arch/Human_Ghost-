@@ -18,7 +18,7 @@ internal static class RewardChecks
             "잠긴 다음 레벨에는 진입하지 않고 상한 경험치에서 중지");
         check(rules.Resolve(rules.AddExperience(35, 10).Value, out left).Level == 2 && left == 5,
             "레벨업 초과 경험치는 다음 레벨로 이월");
-        var rewards = new MonsterRewards(new[] { new Currency(1, 1, 5000, true), new Currency(2, 2, 5000, true) },
+        var rewards = new MonsterRewards(new[] { new Currency(1, 1, true), new Currency(2, 2, true) },
             new[] { new MonsterReward(3101, 3001, 120, 3, 2) }, levels);
         var progress = new GameProgressState();
         progress.ConnectRewards(rewards);
@@ -77,7 +77,7 @@ internal static class RewardChecks
             && session.GetTableValue("HERB_CHARGES") == 1, "강화 저장 사본으로 레벨·단계·효과 복원");
         // 사망: 저장 뒤의 진행은 위치·레벨·재화·강화·관문·클리어·처치까지 모두 되돌아가고, 이미 본 기록만 남습니다.
         var deathProgress = new GameProgressState();
-        var deathRewards = new MonsterRewards(new[] { new Currency(1, 1, 5000, true), new Currency(2, 2, 5000, true) },
+        var deathRewards = new MonsterRewards(new[] { new Currency(1, 1, true), new Currency(2, 2, true) },
             new[] { new MonsterReward(3101, 3001, 120, 3, 2) }, levels);
         var deathUpgrades = new UpgradeSession(deathRewards.Wallet, shrine, upgrades);
         deathProgress.ConnectRewards(deathRewards); deathProgress.ConnectUpgrades(deathUpgrades);
@@ -114,7 +114,7 @@ internal static class RewardChecks
             && rewards.Wallet.GetBalance(1) == 99, "복원 후에도 강화와 보상이 같은 지갑 사용");
         check(session.BuyShrine("UnknownEffect") == UpgradePurchaseResult.UnknownTarget
             && rewards.Wallet.GetBalance(1) == 99, "실행 효과가 없는 새 키는 돈만 차감하지 않음");
-        var failRewards = new MonsterRewards(new[] { new Currency(1, 1, 0, true), new Currency(2, 2, 0, true) },
+        var failRewards = new MonsterRewards(new[] { new Currency(1, 1, true), new Currency(2, 2, true) },
             new[] { new MonsterReward(1, 3001, 1000, 2, 1) }, levels);
         var failProgress = new GameProgressState();
         Action<int, int> failedDisplay = (id, amount) => throw new InvalidOperationException("소비자 오류 검사");
@@ -135,7 +135,7 @@ internal static class RewardChecks
         combo.Start(0);
         combo.SetTimeReduction(2400);
         check(combo.Current.TotalTime == 228, "같은 공격 속도 적용 반복으로 시간이 계속 줄어들지 않음");
-        var menuWallet = new CurrencyWallet(new[] { new Currency(1, 1, 0, true), new Currency(2, 2, 0, true) },
+        var menuWallet = new CurrencyWallet(new[] { new Currency(1, 1, true), new Currency(2, 2, true) },
             new Dictionary<int, int> { [1] = 100, [2] = 100 });
         var menuSession = new UpgradeSession(menuWallet, shrine, upgrades);
         var menu = new ShrineMenu(menuSession, shrine, upgrades);

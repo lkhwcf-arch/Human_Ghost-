@@ -26,7 +26,7 @@ internal static class ExecutionRewardChecks
         check(!new ExecutionRewardSession(rows,steps).CanCommit(plan),"다른 세션 계획 재사용 거부");
         bool rejected=false;try{new ExecutionRewardSnapshot(-1);}catch(ArgumentOutOfRangeException){rejected=true;}check(rejected,"음수 저장 오염 거부");
         rejected=false;try{new ExecutionRewardSession(rows,new[]{new CorruptionStep(1,0,0,10001)});}catch(ArgumentException){rejected=true;}check(rejected,"잘못된 먹 투명도 거부");
-        var currencies = new[] { new Currency(1, 1, 5000, true), new Currency(2, 2, 5000, true) };
+        var currencies = new[] { new Currency(1, 1, true), new Currency(2, 2, true) };
         var rewards = new MonsterRewards(currencies, new[] { new MonsterReward(3101,3001,2,3,2) },
             new[] { new PlayerLevel(17001,1,100,0,0,0,0,true), new PlayerLevel(17002,2,100,0,0,0,0,true) });
         var progress = new GameProgressState(); progress.ConnectRewards(rewards);

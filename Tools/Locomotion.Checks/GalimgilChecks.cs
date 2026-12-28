@@ -10,7 +10,7 @@ internal static class GalimgilChecks
     {
         GalimgilRewardDefinition Definition(int perKill = 3) => new GalimgilRewardDefinition(1, 0, perKill, 3, false,
             new[] { 8002 }, new[] { new GalimgilGrade("HIGH", 27), new GalimgilGrade("MID", 15), new GalimgilGrade("LOW", 0) });
-        CurrencyWallet Wallet(int soul = 0) => new CurrencyWallet(new[] { new Currency(1, 1, 5000, true) }, new Dictionary<int, int> { [1] = soul });
+        CurrencyWallet Wallet(int soul = 0) => new CurrencyWallet(new[] { new Currency(1, 1, true) }, new Dictionary<int, int> { [1] = soul });
         var kills = Enumerable.Range(1, 30).Select(index => new MonsterSpawnId(8002, 1, index)).ToArray();
         var wallet = Wallet(); var reward = new GalimgilRewards(Definition(), wallet);
         check(reward.Preview(kills).Soul == 90 && reward.Preview(kills).Grade == "HIGH", "산길30마리는 혼90·내부 상위 등급");

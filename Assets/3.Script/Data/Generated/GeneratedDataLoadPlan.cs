@@ -25,8 +25,6 @@ namespace HumanGhost.Data.Infrastructure
             await loader.LoadCsvAsync<Currency>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Cutscene>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<CutsceneStep>(catalog, row => row.ID, token);
-            await loader.LoadCsvAsync<DeathRule>(catalog, row => row.ID, token);
-            await loader.LoadCsvAsync<DeathRuleLoss>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Dialogue>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<DialogueChoice>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Effect>(catalog, row => row.ID, token);

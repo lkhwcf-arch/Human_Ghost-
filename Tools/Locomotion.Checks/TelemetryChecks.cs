@@ -59,7 +59,7 @@ internal static class TelemetryChecks
         var definition = TestDefinitions.Player();
         var attack = new AttackSpec(1, 1, 0, 0, 0, 0, 0);
         var actor = new PlayerActor(definition, Enumerable.Repeat(attack, 5).ToArray(), true, definition.StaminaMax);
-        var rewards = new MonsterRewards(new[] { new Currency(1, 1, 0, true), new Currency(2, 2, 0, true) },
+        var rewards = new MonsterRewards(new[] { new Currency(1, 1, true), new Currency(2, 2, true) },
             new[] { new MonsterReward(1, 3001, 40, 3, 2) },
             new[] { new PlayerLevel(1, 1, 40, 0, 0, 0, 0, true), new PlayerLevel(2, 2, 80, 10, 5, 1, 1, true) });
         using (var binding = new GameplayTelemetryBinding(recorder, actor, rewards,

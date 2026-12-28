@@ -8,7 +8,7 @@ internal static class ProgressionChecks
 {
     public static void Run(Action<bool, string> check)
     {
-        var currencies = new[] { new Currency(1, 1, 5000, true), new Currency(2, 2, 5000, true), new Currency(3, 3, 0, false) };
+        var currencies = new[] { new Currency(1, 1, true), new Currency(2, 2, true), new Currency(3, 3, false) };
         ShrineStatDefinition Stat(string key, int maximum, bool enabled = true) => new ShrineStatDefinition(key, 1, "검사 자료", enabled, maximum,
             Enumerable.Range(1, maximum).Select(step => new KeyValuePair<int, int>(step, 5)));
         var definitions = new ShrineDefinitions(new ShrineLevelDefinition(5, 1, 5000, 70, 11500,
@@ -95,7 +95,7 @@ internal static class ProgressionChecks
             "잔액 부족은 강화 상태도 변경하지 않음");
         var invalidCost = new ShrineUpgrades(definitions, poorWallet, level => -1);
         check(invalidCost.Buy("Alpha") == UpgradePurchaseResult.CostUnavailable, "음수 계산 결과는 사용하지 않음");
-        var disabledWallet = new CurrencyWallet(new[] { new Currency(1, 1, 0, false) });
+        var disabledWallet = new CurrencyWallet(new[] { new Currency(1, 1, false) });
         check(new ShrineUpgrades(definitions, disabledWallet, level => 10).Buy("Alpha") == UpgradePurchaseResult.CurrencyUnavailable,
             "필요 재화가 기획 잠금이면 구매 차단");
         var failingWallet = new CurrencyWallet(currencies, new Dictionary<int, int> { [1] = 100 });
