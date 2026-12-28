@@ -4,7 +4,6 @@
   "soulCurrencyId": 1,
   "soulCostBase": 70,
   "soulCostRate": 11500,
-  "deathSoulLossRate": 5000,
   "levels": [
     {
       "level": 1,

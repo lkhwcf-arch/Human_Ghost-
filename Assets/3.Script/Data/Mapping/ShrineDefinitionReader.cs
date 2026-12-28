@@ -12,7 +12,7 @@ namespace HumanGhost.Data.Mapping
         {
             var root = JObject.Parse(text);
             return new ShrineLevelDefinition(JsonValue.Read<int>(root, "maxLevel"), JsonValue.Read<int>(root, "soulCurrencyId"),
-                JsonValue.Read<int>(root, "deathSoulLossRate"), JsonValue.Read<int>(root, "soulCostBase"), JsonValue.Read<int>(root, "soulCostRate"),
+                JsonValue.Read<int>(root, "soulCostBase"), JsonValue.Read<int>(root, "soulCostRate"),
                 ReadSteps(root, "levels", "level", "soulCostToNext"));
         }
 

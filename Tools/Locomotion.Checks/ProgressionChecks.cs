@@ -11,17 +11,17 @@ internal static class ProgressionChecks
         var currencies = new[] { new Currency(1, 1, true), new Currency(2, 2, true), new Currency(3, 3, false) };
         ShrineStatDefinition Stat(string key, int maximum, bool enabled = true) => new ShrineStatDefinition(key, 1, "검사 자료", enabled, maximum,
             Enumerable.Range(1, maximum).Select(step => new KeyValuePair<int, int>(step, 5)));
-        var definitions = new ShrineDefinitions(new ShrineLevelDefinition(5, 1, 5000, 70, 11500,
+        var definitions = new ShrineDefinitions(new ShrineLevelDefinition(5, 1, 70, 11500,
             Enumerable.Range(1, 5).Select(level => new KeyValuePair<int, int>(level, 999))),
             new[] { Stat("Alpha", 4), Stat("Beta", 1), Stat("Disabled", 4, false) });
         var costPolicy = new ShrineUpgradeCost(definitions.Level);
         check(Enumerable.Range(1, 4).Select(level => costPolicy.GetCost(level)).SequenceEqual(new int?[] { 70, 80, 92, 106 }),
             "최신 비율식은 기본값에서 계산하고 마지막에만 버림");
         check(costPolicy.GetCost(0) == null && costPolicy.GetCost(5) == null, "범위 밖·최대 레벨에는 구매 비용을 제공하지 않음");
-        var changedCost = new ShrineUpgradeCost(new ShrineLevelDefinition(3, 1, 5000, 100, 12000,
+        var changedCost = new ShrineUpgradeCost(new ShrineLevelDefinition(3, 1, 100, 12000,
             new Dictionary<int, int>()));
         check(changedCost.GetCost(1) == 100 && changedCost.GetCost(2) == 120, "비용 기본값·비율은 데이터에서 공급");
-        var overflowCost = new ShrineUpgradeCost(new ShrineLevelDefinition(3, 1, 5000, int.MaxValue, 20000,
+        var overflowCost = new ShrineUpgradeCost(new ShrineLevelDefinition(3, 1, int.MaxValue, 20000,
             new Dictionary<int, int>()));
         check(overflowCost.GetCost(2) == null, "정수 보유량 범위를 넘는 비용으로 구매하지 않음");
         var initial = new Dictionary<int, int> { [1] = 100, [2] = 25 };

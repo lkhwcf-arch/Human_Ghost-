@@ -25,16 +25,15 @@ namespace HumanGhost.Data.Definitions
     {
         public int MaxLevel { get; }
         public int SoulCurrencyId { get; }
-        public int DeathSoulLossRate { get; }
         public int SoulCostBase { get; }
         public int SoulCostRate { get; }
         // 키는 현재 레벨이며 값은 다음 레벨로 가는 비용입니다.
         public IReadOnlyDictionary<int, int> SoulCosts { get; }
 
-        public ShrineLevelDefinition(int maxLevel, int soulCurrencyId, int deathSoulLossRate, int soulCostBase, int soulCostRate,
+        public ShrineLevelDefinition(int maxLevel, int soulCurrencyId, int soulCostBase, int soulCostRate,
             IEnumerable<KeyValuePair<int, int>> soulCosts)
         {
-            MaxLevel = maxLevel; SoulCurrencyId = soulCurrencyId; DeathSoulLossRate = deathSoulLossRate;
+            MaxLevel = maxLevel; SoulCurrencyId = soulCurrencyId;
             SoulCostBase = soulCostBase; SoulCostRate = soulCostRate;
             SoulCosts = ShrineDefinitions.CopySteps(soulCosts);
         }

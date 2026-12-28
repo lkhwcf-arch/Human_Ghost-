@@ -58,7 +58,7 @@ internal static class RewardChecks
             .Select(key => new ShrineStatDefinition(key, 1, "검사", true, 4,
                 Enumerable.Range(1, 4).Select(step => new KeyValuePair<int, int>(step,
                     key == "AttackSpeed" ? 600 : key == "ParryStamina" ? -3 : 5))));
-        var shrine = new ShrineDefinitions(new ShrineLevelDefinition(5, 1, 5000, 1, 10000,
+        var shrine = new ShrineDefinitions(new ShrineLevelDefinition(5, 1, 1, 10000,
             new Dictionary<int, int>()), stats);
         var upgrades = new[] { new Upgrade(18021, 1, 2, "HERB_CHARGES", 1, 1, 1, true),
             new Upgrade(18031, 1, 2, "HERB_HEAL", 1, 10, 1, true) };
