@@ -14,6 +14,7 @@ internal static class TelemetryTransportChecks
     {
         public int SignIns, Refreshes, Writes;
         public bool Conflict, Unauthorized;
+        public HttpStatusCode? Failure;
         public Action<JObject> Inspect;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
@@ -32,6 +33,7 @@ internal static class TelemetryTransportChecks
             Writes++;
             Inspect?.Invoke(JObject.Parse(await request.Content.ReadAsStringAsync()));
             if (Unauthorized) { Unauthorized = false; return Json(HttpStatusCode.Unauthorized, "{}"); }
+            if (Failure.HasValue) return Json(Failure.Value, "{}");
             return Conflict ? Json(HttpStatusCode.Conflict, "{\"error\":{\"status\":\"ALREADY_EXISTS\"}}") : Json(HttpStatusCode.OK, "{}");
         }
         private static HttpResponseMessage Json(HttpStatusCode code, string value) => new HttpResponseMessage(code) { Content = new StringContent(value) };
@@ -91,6 +93,38 @@ internal static class TelemetryTransportChecks
                 await successful.FinishAsync();
                 successful.Dispose();
             }
+            // 서버가 내용을 거절한 묶음은 격리하고, 권한 실패는 보존한 채 뒤로 보내 다음 묶음이 먼저 나갑니다.
+            restored.Write(new[] { record });
+            using (var http = new HttpClient(new Handler { Failure = HttpStatusCode.BadRequest }))
+            {
+                var refused = new TelemetryUploader(restored, new FirebaseRestTransport(http, "검사프로젝트", "검사공개키"), 1);
+                await refused.FinishAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                string rejectedDirectory = Path.Combine(directory, "Pending", "Rejected");
+                check(restored.Next() == null && Directory.GetFiles(rejectedDirectory).Length == 1, "서버가 거절한 기록은 격리해 뒤 전송을 막지 않음");
+                Directory.Delete(rejectedDirectory, true);
+                refused.Dispose();
+            }
+            restored.Write(new[] { record });
+            using (var http = new HttpClient(new Handler { Failure = HttpStatusCode.ServiceUnavailable }))
+            {
+                // 재시도 대기 60초보다 훨씬 빨리 끝나야 합니다.
+                var offline = new TelemetryUploader(restored, new FirebaseRestTransport(http, "검사프로젝트", "검사공개키"), 60000);
+                for (int i = 0; i < 100 && offline.LastFailure == null; i++) await Task.Delay(10);
+                await offline.FinishAsync().WaitAsync(TimeSpan.FromSeconds(2));
+                check(offline.LastFailure != null && restored.Next() != null, "전송 실패 중 종료는 기다리지 않고 파일을 보존");
+                offline.Dispose();
+            }
+            var second = new TelemetryRecord("currency_changed", rule, Guid.NewGuid().ToString("N"), "test", "development", "data", 1000, 0,
+                new Dictionary<string, object> { ["delta"] = 1L, ["label"] = "둘째" }, Guid.NewGuid().ToString("N"));
+            string firstPath = restored.Next();
+            File.SetLastWriteTimeUtc(firstPath, DateTime.UtcNow.AddMinutes(-2));
+            restored.Write(new[] { second });
+            string secondPath = Path.Combine(directory, "Pending", second.EventId + ".json");
+            File.SetLastWriteTimeUtc(secondPath, DateTime.UtcNow.AddMinutes(-1));
+            check(restored.Next() == firstPath, "오래된 묶음부터 전송");
+            restored.Defer(firstPath);
+            check(restored.Next() == secondPath && File.Exists(firstPath), "실패한 묶음은 보존한 채 다음 묶음에 순서를 넘김");
+            restored.Acknowledge(firstPath); restored.Acknowledge(secondPath);
             var withoutArchive = new TelemetryOutbox(Path.Combine(directory, "ArchiveFailure"), 1000000, new BrokenArchive());
             withoutArchive.Write(new[] { record });
             check(withoutArchive.ArchiveFailure != null && withoutArchive.Next() != null,

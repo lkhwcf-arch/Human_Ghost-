@@ -228,6 +228,7 @@ namespace HumanGhost.Gameplay.Preview
                 _bossLabel == null || _playerBody == null || _bossBody == null || _attackWindow == null || _input == null)
             {
                 Debug.LogError("임시 확인 장면의 데이터·프리팹·표시 참조를 연결하세요.", this);
+                GameSaveContext.Current?.CompleteScene(false);
                 enabled = false;
                 return;
             }
@@ -328,8 +329,8 @@ namespace HumanGhost.Gameplay.Preview
                 // 3) 개발 시험 도구(출시 빌드 제외).
                 InstallEditorTests(catalog);
 #endif
-                _deathRestart = _restartOnDeath ? new PreviewDeathRestart(gameObject.scene.name, _progress,
-                    () => _saveSession?.CurrentSnapshot, _stageRoles) : null;
+                _deathRestart = _restartOnDeath ? new PreviewDeathRestart(gameObject.scene.name,
+                    () => _saveSession == null || _saveSession.IsSaving, () => GameSaveContext.Current.RestartFromSave()) : null;
                 // 판정 창이 한 프레임 안에 열리고 닫혀도 열리는 순간 한 번은 접촉을 확인합니다.
                 _actor.AttackWindowChanged += OnPlayerAttackWindowChanged;
                 _subscribed = true;
@@ -391,6 +392,7 @@ namespace HumanGhost.Gameplay.Preview
             actions.Add(() => { var view = _enemyView; _enemyView = null; view?.Dispose(); });
             actions.Add(DisconnectDialogues);
             actions.Add(DisconnectBossPhase);
+            actions.Add(_bossPhaseDialogues.Clear);
             actions.Add(DisconnectPresentation);
             actions.Add(DisconnectCutscenes);
             actions.Add(() => { var restart = _deathRestart; _deathRestart = null; restart?.Dispose(); });
@@ -583,7 +585,7 @@ namespace HumanGhost.Gameplay.Preview
             var access = new ContentAccess(_progress.Progress.IsCleared);
             if (access.Evaluate(_catalog.GetTable<Stage>().Get(stageId)) != ContentAccessResult.Allowed) return;
             // 로딩 준비 실패 시 기존 임시 상태와 입력을 먼저 망가뜨리지 않습니다.
-            try { Instantiate(_loadingPrefab).Begin(gameObject.scene.name, _catalog, GameSaveContext.Current?.BeginScene()); }
+            try { Instantiate(_loadingPrefab).Begin(gameObject.scene.name, _catalog, GameSaveContext.Current?.BeginScene(), fallbackScene: _titleScene); }
             catch (Exception error) { Debug.LogException(error, this); return; }
             _leaving = true;
             _progress.Travel(stageId, anchor, _actor.Health, _actor.HerbCount);
@@ -651,7 +653,7 @@ namespace HumanGhost.Gameplay.Preview
         // 복원을 피해로 표시하지 않도록 표시 기준을 먼저 맞춥니다.
         private void RestorePlayerVitals(int health, int herbs)
         {
-            _lastHealth = health;
+            _lastHealth = Math.Min(health, _actor.MaxHealth);
             _actor.RestoreVitals(health, herbs);
         }
 
@@ -821,10 +823,14 @@ namespace HumanGhost.Gameplay.Preview
             : new ContentAccess(_progress.Progress.IsCleared).Evaluate(_catalog.GetTable<Stage>().Get(route.TargetStageID)) == ContentAccessResult.Allowed);
 
         // 잡몹을 다 잡은 맵을 기록합니다. 맵 1은 명부, 보스방은 보스 처치가 기준이라 제외합니다.
-        // 처치한 보스는 사망 재시작·재진입 때 다시 나오지 않습니다(K16add).
+        // 처치한 보스는 다시 나오지 않습니다. 처치를 기록한 뒤 바로 저장하므로 사망하거나 다시 켜도 같습니다(2026-12-28).
         private void StepStageClear()
         {
-            if (_bossActive && _boss.Actor.IsDead) _progress.MarkBossDefeated(_stageId);
+            if (_bossActive && _boss.Actor.IsDead && !_progress.HasDefeatedBoss(_stageId))
+            {
+                _progress.MarkBossDefeated(_stageId);
+                _progressSavePending = true;
+            }
             TryStartEnding();
             if (_stage != null && _stageRoles.IsField(_stageId) && RemainingMonsters() == 0)
                 _progress.Progress.Clear(_stageId);
@@ -837,7 +843,10 @@ namespace HumanGhost.Gameplay.Preview
             _shrineCheckPending = false;
             SaveSnapshot saved = GameSaveContext.Current?.Session.CurrentSnapshot;
             if (saved != null && saved.UsedSavePoints.Contains(_stageId)) return;
-            if (!IntegerDistance.TryWithinRadius(_player.Position, _player.FromWorld(_savePoint.position), IntegerPosition.UnitsPerTile, out _)) return;
+            if (!IntegerDistance.TryWithinRadius(_player.Position, _player.FromWorld(_savePoint.position), IntegerPosition.UnitsPerTile, out _))
+            { _savePointFailed = false; return; }
+            // 실패한 자리에서 움직일 때마다 다시 쓰지 않습니다. 벗어났다 다시 닿거나 E키로 재시도합니다.
+            if (_savePointFailed) return;
             SaveAtPoint(false);
         }
 
@@ -927,7 +936,7 @@ namespace HumanGhost.Gameplay.Preview
                     healthGroup = canvas.GetComponent<CanvasGroup>();
                     if (healthGroup == null) healthGroup = canvas.gameObject.AddComponent<CanvasGroup>();
                 }
-                _hud.Connect(_actor, _boss.Actor, LanguageTextSource.Select(catalog.GetTable<Language>().Get(30006)), _boss.Actor.Poise, _showBossGauge && _bossActive, healthGroup);
+                _hud.Connect(_actor, _boss.Actor, LanguageTextSource.Select(catalog.GetTable<Language>().Get(BossNameTextId(catalog))), _boss.Actor.Poise, _showBossGauge && _bossActive, healthGroup);
                 _hud.ConnectText(new LanguageTextSource(catalog));
                 _hud.ConnectWallet(_progress.Rewards.Wallet);
                 _hud.SetSkillName(LanguageTextSource.Select(catalog.GetTable<Language>().Get(catalog.GetTable<Skill>().Get(_skillId).TextID)));
@@ -937,6 +946,9 @@ namespace HumanGhost.Gameplay.Preview
             if (_parallax != null && _stage != null) _parallax.Connect(catalog, _stageId, _stage.MapRoot, _worldUnitsPerTile, FindParallaxCameraOrigin(catalog));
             if (_pause != null) _pause.Connect(catalog, _speed, _audio, settings, CanPause, SetGameInputLocked, ReturnToTitle, OnSettingsChanged);
         }
+
+        // 보스 이름은 UnitStat 데이터가 정합니다.
+        private int BossNameTextId(IReadOnlyDataCatalog catalog) => catalog.GetTable<UnitStat>().Get(_boss.Actor.Definition.ID).TextID;
 
         private void DisconnectGameLayer()
         {
@@ -997,7 +1009,7 @@ namespace HumanGhost.Gameplay.Preview
                 var text = new LanguageTextSource(_catalog);
                 if (_hud != null)
                 {
-                    _hud.SetBossName(text.Read(30006));
+                    _hud.SetBossName(text.Read(BossNameTextId(_catalog)));
                     _hud.SetSkillName(text.Read(_catalog.GetTable<Skill>().Get(_skillId).TextID));
                 }
             }
@@ -1071,7 +1083,6 @@ namespace HumanGhost.Gameplay.Preview
             var anchors = new SpawnAnchors(_markersRoot);
             Vector3 point = anchors.Get(anchor).position;
             _player.SetPosition(new Vector3(point.x, point.y + _playerHalfSize.y, _player.transform.position.z));
-            if (anchor != "Respawn_Seonangdang") _progress.SetStageEntrance(anchor);
             _progress.TakeArrival();
         }
 
@@ -1144,6 +1155,8 @@ namespace HumanGhost.Gameplay.Preview
             StepDialogues();
             StepLedger();
             StepFirstNotices();
+            StepProgressSave();
+            StepViewedHistory();
             StepCutsceneFlow();
             // 보스 페이즈 전환·사망은 전투 갱신이 멈춘 연출 중에도 곡에 바로 반영합니다.
             if (_subscribed && _bossActive) PlayStageMusic();
@@ -1175,7 +1188,17 @@ namespace HumanGhost.Gameplay.Preview
             _attackWindow.enabled = _actor.IsAttackActive;
             // 몬스터 이동 후 플레이어 판정을 확인합니다(기존 순서 유지).
             foreach (PreviewMonsterDriver monster in _monsterDrivers)
-                if (monster.NeedsStep) monster.Step(Time.deltaTime, combatMin, combatMax);
+            {
+                if (!monster.NeedsStep) continue;
+                // 몬스터 하나의 오류가 보스·판정·출구·저장까지 멈추지 않게 개체 단위로 끊고 처음 한 번만 기록합니다.
+                try { monster.Step(Time.deltaTime, combatMin, combatMax); }
+                catch (Exception error)
+                {
+                    if (monster.FailureReported) continue;
+                    monster.FailureReported = true;
+                    Debug.LogException(error, this);
+                }
+            }
             // 보스는 고정 한계 대신 실제 맵 범위에서 막습니다. 고정 한계는 맵1 기준이라 보스방 돌진이 벽을 지나쳤습니다.
             // 보스방 좌우 벽 두께(카메라 범위와 같은 _mapWallThicknessUnits)를 빼 벽 안쪽 면에서 멈추고 벽 충돌을 알립니다.
             // Unity 경계: 맵 범위(월드)만 정수로 바꾸고 벽 두께는 정수끼리 계산합니다(S11).

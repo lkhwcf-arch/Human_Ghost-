@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using HumanGhost.Data.Infrastructure;
+using HumanGhost.Data.Storage;
 using HumanGhost.Gameplay.Presentation;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,9 +16,7 @@ namespace HumanGhost.Gameplay.Adapters
         [SerializeField] private GameDataInitializer _initializer = null;
         [SerializeField] private TitleScreen _screen = null;
         [SerializeField, InspectorName("에러 팝업 연결")] private ErrorPopupSceneBinding _errors = null;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
         [SerializeField] private TitleSaveSelection _saveSelection = null;
-#endif
         [SerializeField] private InputActionAsset _input = null;
         [SerializeField, InspectorName("타이틀 메뉴 설정")] private TitleMenuSettings _settings = null;
         [SerializeField, InspectorName("화면 검사 모드 사용")] private bool _previewMode = true;
@@ -35,19 +34,14 @@ namespace HumanGhost.Gameplay.Adapters
         private MenuInput _menuInput;
         private TitleMenu _menu;
         private readonly Dictionary<TitleAction, Func<bool>> _commands = new Dictionary<TitleAction, Func<bool>>();
-        public void ConnectSaveLoadHandler(Func<SaveRecord, bool> handler)
+        // 처리 중인 메뉴 요청 안에서 엽니다. 고르지 않고 닫으면 메뉴 선택으로 돌아갑니다.
+        public bool OpenSaveSelection(IReadOnlyDataCatalog data, IReadOnlyList<SaveSlotEntry> slots, bool newGame, Func<SaveSlotEntry, bool> pick)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null) _saveSelection.ConnectLoadHandler(handler);
-#endif
+            if (_modalBlocked || _saveSelection == null || _saveSelection.IsOpen) return false;
+            _saveSelection.Open(data, slots, newGame, pick, CompleteRequest);
+            return true;
         }
-        public void DisconnectSaveLoadHandler(Func<SaveRecord, bool> handler)
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null) _saveSelection.DisconnectLoadHandler(handler);
-#endif
-        }
-        public bool CanOpenSaveSelection => !_modalBlocked && _menu != null && _menu.State == TitleMenuState.Selecting;
+        private bool IsSelectingSave => _saveSelection != null && _saveSelection.IsOpen;
 
         public void ReportError(Exception error, string state)
         {
@@ -118,9 +112,6 @@ namespace HumanGhost.Gameplay.Adapters
             _menu = new TitleMenu(hasSave, _settings.ShowQuit, _settings.ConfirmNewGameWithSave, _settings.PreferContinue,
                 _screen.ReadConfirmDefaultYes(data));
             _screen.Connect(_menu, data);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null) _saveSelection.ConnectText(new LanguageTextSource(data));
-#endif
             _menuInput = new MenuInput(_input, OnKeyMove, OnKeySubmit, OnKeyCancel);
             _screen.EntryHovered += OnEntryHovered;
             _screen.EntryClicked += OnEntryClicked;
@@ -141,22 +132,13 @@ namespace HumanGhost.Gameplay.Adapters
         private void OnDisable()
         {
             ++_generation;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null) _saveSelection.Close();
-#endif
             _menuInput?.Disable();
         }
 
         private void OnKeyMove(int direction) { if (_modalBlocked || !isActiveAndEnabled) return; Cursor.visible = false; OnMove(direction); }
         private void OnKeySubmit() { if (_modalBlocked || !isActiveAndEnabled) return; Cursor.visible = false; OnSubmit(); }
         private void OnKeyCancel() { if (_modalBlocked || !isActiveAndEnabled) return; Cursor.visible = false; OnCancel(); }
-        private bool IsPointerBlocked()
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null && _saveSelection.IsOpen) return true;
-#endif
-            return !isActiveAndEnabled || _modalBlocked || _menu == null;
-        }
+        private bool IsPointerBlocked() => !isActiveAndEnabled || _modalBlocked || _menu == null || IsSelectingSave;
         private void OnEntryHovered(TitleAction action) { if (!IsPointerBlocked()) _menu.SelectItem(action); }
         private void OnEntryClicked(TitleAction action)
         {
@@ -175,28 +157,20 @@ namespace HumanGhost.Gameplay.Adapters
 
         private void OnMove(int direction)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null && _saveSelection.IsOpen) _saveSelection.Move(direction);
-            else
-#endif
-                _menu.Move(direction);
+            if (IsSelectingSave) _saveSelection.Move(direction);
+            else _menu.Move(direction);
         }
 
         private void OnSubmit()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null && _saveSelection.IsOpen) _saveSelection.Submit();
-            else
-#endif
-                Dispatch(_menu.State == TitleMenuState.ConfirmingNewGame ? _menu.AnswerNewGame(_menu.ConfirmYes) : _menu.Submit());
+            if (IsSelectingSave) _saveSelection.Submit();
+            else Dispatch(_menu.State == TitleMenuState.ConfirmingNewGame ? _menu.AnswerNewGame(_menu.ConfirmYes) : _menu.Submit());
         }
 
         private void OnCancel()
         {
             if (_modalBlocked) return;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_saveSelection != null && _saveSelection.IsOpen) { _saveSelection.Close(); return; }
-#endif
+            if (IsSelectingSave) { _saveSelection.Back(); return; }
             if (_menu.State == TitleMenuState.ConfirmingNewGame) _menu.AnswerNewGame(false);
             else _menu.Back();
         }

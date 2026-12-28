@@ -72,6 +72,8 @@ namespace HumanGhost.Telemetry
             File.Move(path, Path.Combine(rejected, Guid.NewGuid().ToString("N") + ".json"));
         }
         public void Acknowledge(string path) => File.Delete(path);
+        // 실패한 묶음을 대기열 맨 뒤로 보냅니다. 권한 오류처럼 계속 실패하는 묶음 하나가 뒤 기록을 막지 않습니다.
+        public void Defer(string path) => File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
     }
 
     // 네트워크 대기는 앱 수명의 단일 작업에서만 실행합니다. 게임 이벤트·Unity 객체를 사용하지 않습니다.
@@ -83,6 +85,8 @@ namespace HumanGhost.Telemetry
         private readonly SemaphoreSlim _signal = new SemaphoreSlim(0, 1);
         private readonly int _retryMs;
         private volatile bool _disposed, _finishing;
+        // 실패 뒤 재시도 대기 중인지입니다. _lifetimeGate 안에서 켜 종료 요청과 엇갈리지 않게 합니다.
+        private volatile bool _retryWaiting;
         private readonly object _lifetimeGate = new object();
         public string LastFailure { get; private set; }
         public Task Completion { get; }
@@ -111,9 +115,10 @@ namespace HumanGhost.Telemetry
                     int delay = _retryMs;
                     while (!cancellation.IsCancellationRequested)
                     {
+                        string path = null;
                         try
                         {
-                            string path = _outbox.Next();
+                            path = _outbox.Next();
                             if (path == null) { if (_finishing) return; break; }
                             JArray records;
                             try { records = _outbox.Read(path); }
@@ -123,7 +128,13 @@ namespace HumanGhost.Telemetry
                                 LastFailure = "손상된 미전송 기록을 Rejected 폴더에 보존했습니다.";
                                 continue;
                             }
-                            await _transport.SendAsync(records, cancellation).ConfigureAwait(false);
+                            try { await _transport.SendAsync(records, cancellation).ConfigureAwait(false); }
+                            catch (TelemetryRejectedException error)
+                            {
+                                _outbox.Quarantine(path);
+                                LastFailure = error.Message + " Rejected 폴더에 보존했습니다.";
+                                continue;
+                            }
                             cancellation.ThrowIfCancellationRequested();
                             _outbox.Acknowledge(path);
                             LastFailure = null; delay = _retryMs;
@@ -132,7 +143,15 @@ namespace HumanGhost.Telemetry
                         catch (Exception error)
                         {
                             LastFailure = error.Message;
+                            // 종료 중에는 재시도하지 않습니다. 파일은 남아 다음 실행에서 보냅니다(오프라인 종료 지연 방지).
+                            lock (_lifetimeGate)
+                            {
+                                if (_finishing) return;
+                                _retryWaiting = true;
+                            }
+                            if (path != null) TryDefer(path);
                             await Task.Delay(delay, cancellation).ConfigureAwait(false);
+                            _retryWaiting = false;
                             delay = (int)Math.Min((long)delay * 2, 60000);
                         }
                     }
@@ -149,12 +168,23 @@ namespace HumanGhost.Telemetry
                 }
             }
         }
+        // 순서 변경 실패(파일 잠김 등)는 전송 루프를 끝내지 않습니다. 같은 파일을 다시 시도할 뿐입니다.
+        private void TryDefer(string path)
+        {
+            try { _outbox.Defer(path); }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { LastFailure = error.Message; }
+        }
         // 호출자가 기록을 멈추고 대기 파일을 확정한 뒤 사용합니다.
+        // 이미 전송에 실패해 재시도를 기다리던 중이면 기다리지 않고 끝냅니다.
         public Task FinishAsync()
         {
             lock (_lifetimeGate)
             {
-                if (!_disposed) { _finishing = true; Wake(); }
+                if (!_disposed)
+                {
+                    _finishing = true;
+                    if (_retryWaiting) _lifetime.Cancel(); else Wake();
+                }
                 return Completion;
             }
         }

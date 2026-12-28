@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: TitleSchoolSettings
   m_EditorClassIdentifier: 
   _showQuit: 1
-  _confirmNewGameWithSave: 1
+  _confirmNewGameWithSave: 0
   _preferContinue: 1

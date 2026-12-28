@@ -42,8 +42,12 @@ namespace HumanGhost.Gameplay.Preview
             public AnimationClip Clip => _clip;
             [SerializeField, InspectorName("타격별 표시 프레임 (0부터, 끝 미포함)")]
             private AttackFrames[] _hitFrames = Array.Empty<AttackFrames>();
-            // 직렬화 원본 배열을 내보내지 않습니다.
-            public IReadOnlyList<AttackFrames> HitFrames => Array.AsReadOnly(_hitFrames);
+            // 직렬화 원본 배열은 내보내지 않고 해당 타격 하나만 찾아 줍니다. 공격 중 매 프레임 부르므로 새 객체를 만들지 않습니다.
+            public AttackFrames FindHit(int hit)
+            {
+                foreach (AttackFrames frames in _hitFrames) if (frames != null && frames.Hit == hit) return frames;
+                return null;
+            }
         }
         [SerializeField, InspectorName("상태 애니메이션")] private StateAnimation[] _animations = Array.Empty<StateAnimation>();
         [Serializable]
@@ -63,6 +67,10 @@ namespace HumanGhost.Gameplay.Preview
         // [정수화 미적용 이유] 원화 발 위치 맞춤용 Transform·스프라이트 표시 보정값입니다.
         private float _contactOffset;
         private AnimationClip _animation;
+        // 마지막으로 샘플링한 시각과 그 결과 그림입니다. 둘 다 그대로면 다시 샘플링하지 않습니다(시체·히트스톱).
+        // [정수화 미적용 이유] SampleAnimation에 넘긴 초를 같은 값인지 비교하는 표시 캐시입니다. 판정·상태에 쓰지 않습니다.
+        private float _sampledTime;
+        private Sprite _sampledSprite;
         private long _elapsedMilliseconds;
         private MillisecondClock _animationClock;
         // [정수화 미적용 이유] 원화 발 위치 맞춤용 Transform·스프라이트 표시 보정값입니다.
@@ -104,16 +112,12 @@ namespace HumanGhost.Gameplay.Preview
         protected bool TryMapAttackTime(StateKey state, AnimationClip animation, int hitIndex, AttackSpec attack, int elapsed, bool holding, out float time)
         {
             PrepareLookup();
-            if (_clipsByState.TryGetValue(state, out var entry) && entry.Clip == animation)
-                foreach (AttackFrames frames in entry.HitFrames)
-                {
-                    if (frames == null || frames.Hit != hitIndex) continue;
-                    double frame = holding ? frames.Recovery - 1 : AttackAnimationTiming.FrameAt(attack, elapsed,
-                        frames.First, frames.Contact, frames.Recovery, frames.End);
-                    time = (float)(frame / animation.frameRate);
-                    return true;
-                }
-            time = 0f; return false;
+            AttackFrames frames = _clipsByState.TryGetValue(state, out var entry) && entry.Clip == animation ? entry.FindHit(hitIndex) : null;
+            if (frames == null) { time = 0f; return false; }
+            double frame = holding ? frames.Recovery - 1 : AttackAnimationTiming.FrameAt(attack, elapsed,
+                frames.First, frames.Contact, frames.Recovery, frames.End);
+            time = (float)(frame / animation.frameRate);
+            return true;
         }
         protected virtual AnimationClip SelectAnimation(StateKey state)
         {
@@ -179,7 +183,12 @@ namespace HumanGhost.Gameplay.Preview
                     time = _animation.isLooping && duration <= 0 ? Mathf.Repeat(time, _animation.length) : Mathf.Min(time, _animation.length);
                 }
                 AnimationTime = time;
-                _animation.SampleAnimation(_renderer.gameObject, time);
+                // 다른 코드가 그림을 바꿨으면 결과가 달라지므로 다시 샘플링합니다.
+                if (changed || time != _sampledTime || _renderer.sprite != _sampledSprite)
+                {
+                    _animation.SampleAnimation(_renderer.gameObject, time);
+                    _sampledTime = time; _sampledSprite = _renderer.sprite;
+                }
             }
             else if (_selected != null && _renderer.sprite != _selected) _renderer.sprite = _selected;
             // 셀 내부의 동작을 보존합니다. 프레임마다 발을 강제로 당겨 구르기·사망을 흔들지 않습니다.

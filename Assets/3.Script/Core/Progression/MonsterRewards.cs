@@ -99,12 +99,5 @@ namespace HumanGhost.Gameplay
             finally { _granting = false; }
         }
 
-        public bool ApplyDeathLoss()
-        {
-            if (_granting) return false;
-            var losses = _currencies.Where(row => row.ContentEnabled).ToDictionary(row => row.ID,
-                row => -(int)((long)Wallet.GetBalance(row.ID) * row.DeathLossRate / 10000));
-            return Wallet.TryApply(losses, () => { }, () => { });
-        }
     }
 }

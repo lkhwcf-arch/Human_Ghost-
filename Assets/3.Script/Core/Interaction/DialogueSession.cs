@@ -12,17 +12,17 @@ namespace HumanGhost.Gameplay
         public DialogueLine(int speakerTextId, int textId) { SpeakerTextId = speakerTextId; TextId = textId; }
     }
 
-    // 원본 정의와 완료 이력을 분리하며 이 실행 수명의 기록만 보관합니다.
+    // 원본 정의와 완료 이력을 분리합니다. 이전에 끝까지 본 대화는 만들 때 복사해 받고, 오래 남길 기록은 연결한 쪽이 소유합니다.
     public class DialogueSession
     {
         private readonly Dictionary<int, Dialogue> _definitions;
         private readonly Func<int, IReadOnlyList<DialogueLine>> _read;
-        private readonly HashSet<int> _completed = new HashSet<int>();
+        private readonly HashSet<int> _completed;
         public Dialogue Current { get; private set; }
         public bool IsRunning => Current != null;
         public bool CanBegin(int id) => !IsRunning && (!_completed.Contains(id) || _definitions[id].RepeatMode != "ONCE");
-        public DialogueSession(IEnumerable<Dialogue> definitions, Func<int, IReadOnlyList<DialogueLine>> read)
-        { _definitions = definitions.ToDictionary(row => row.ID); _read = read ?? throw new ArgumentNullException(nameof(read)); }
+        public DialogueSession(IEnumerable<Dialogue> definitions, Func<int, IReadOnlyList<DialogueLine>> read, IEnumerable<int> completed = null)
+        { _completed = new HashSet<int>(completed ?? Array.Empty<int>()); _definitions = definitions.ToDictionary(row => row.ID); _read = read ?? throw new ArgumentNullException(nameof(read)); }
         public bool TryBegin(int id, out IReadOnlyList<DialogueLine> lines)
         {
             lines = null;

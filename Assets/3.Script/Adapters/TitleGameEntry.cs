@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using HumanGhost.Data.Infrastructure;
 using HumanGhost.Data.Storage;
 using HumanGhost.Gameplay.Presentation;
@@ -57,7 +56,6 @@ namespace HumanGhost.Gameplay.Adapters
             if (_host == null) throw new InvalidOperationException("타이틀 실행 담당의 메뉴 호스트를 연결해 주세요.");
             _host.Connect(TitleAction.NewGame, StartNewGame);
             _host.Connect(TitleAction.Continue, ContinueGame);
-            _host.ConnectSaveLoadHandler(LoadRecord);
             _host.Connect(TitleAction.Settings, OpenSettings);
             _host.Connect(TitleAction.Quit, Quit);
             if (_data != null) _data.Initialized += ConnectAudioData;
@@ -86,7 +84,6 @@ namespace HumanGhost.Gameplay.Adapters
             {
                 _host.Disconnect(TitleAction.NewGame, StartNewGame);
                 _host.Disconnect(TitleAction.Continue, ContinueGame);
-                _host.DisconnectSaveLoadHandler(LoadRecord);
                 _host.Disconnect(TitleAction.Settings, OpenSettings);
                 _host.Disconnect(TitleAction.Quit, Quit);
             }
@@ -201,18 +198,21 @@ namespace HumanGhost.Gameplay.Adapters
             int generation = ++_saveGeneration;
             try
             {
-                var store = new JsonSaveStore(GameSaveContext.DirectoryPath(_saveSubdirectory), _saveVersion);
+                var store = new JsonSaveStore(GameSaveContext.DirectoryPath(_saveSubdirectory), _saveVersion, SaveSession.SlotCount);
                 var records = await store.ReadAsync();
                 if (this == null || !isActiveAndEnabled || generation != _saveGeneration || _host == null) return;
                 _saveStore = store;
                 _records = records;
                 _host.RefreshSave(records.Count > 0);
+                // 읽지 못한 슬롯은 숨기지 않고 알립니다. 나머지 기록과 새 게임은 계속 쓸 수 있습니다.
+                if (store.ReadFailures.Count > 0)
+                    _host.ReportError(new AggregateException("일부 저장 기록을 불러오지 못했습니다. 원본 파일은 유지합니다.", store.ReadFailures), "타이틀 저장 조회");
             }
             catch (Exception error)
             {
                 if (this == null || !isActiveAndEnabled || generation != _saveGeneration) return;
                 // 조회 실패를 저장 없음으로 바꾸지 않습니다. 호스트는 대기 안내를 유지합니다.
-                Debug.LogException(new InvalidOperationException("타이틀 저장 조회에 실패했습니다.", error), this);
+                _host.ReportError(new InvalidOperationException("타이틀 저장 조회에 실패했습니다.", error), "타이틀 저장 조회");
             }
         }
 
@@ -225,18 +225,20 @@ namespace HumanGhost.Gameplay.Adapters
 
         private bool ContinueGame()
         {
-            SaveRecord record = _records == null ? null : SaveRecord.LatestFirst(_records).FirstOrDefault();
-            return record != null && EnterGame(record);
+            if (_records == null || _records.Count == 0 || _data == null || _data.Data == null) return false;
+            return _host.OpenSaveSelection(_data.Data, ReadSlots(false), false, slot => EnterGame(slot.Record));
         }
-        private bool LoadRecord(SaveRecord record) => EnterGame(record);
+        // 칸 순서와 빈 칸 구성은 저장 세션의 기존 규칙(최신순, 빈 칸은 뒤)을 그대로 씁니다. 파일은 쓰지 않습니다.
+        private IReadOnlyList<SaveSlotEntry> ReadSlots(bool includeEmpty) => new SaveSession(GameSaveContext.Mode, _saveVersion, _saveStore,
+            () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), _records).GetSlots(includeEmpty);
         // covered: 새 게임 인트로가 끝난 직후처럼 앞 화면이 막 사라질 때 로딩 화면을 불투명하게 바로 띄웁니다.
         private bool EnterGame(SaveRecord record, bool covered = false)
         {
             if (_modalBlocked || _introPending || LoadingScreen.IsActive || _records == null || _saveStore == null) return false;
             if (_data == null || _data.Data == null || _loadingPrefab == null) return false;
-            var records = record == null ? _records : _records.Where(row => row.Slot != record.Slot).Append(record).ToArray();
             var gates = _data.Data.GetTable<HumanGhost.Data.Definitions.GateConfig>();
-            var context = GameSaveContext.Create(records, _saveStore, _saveVersion, id => gates.TryGet(id, out _), record);
+            var context = GameSaveContext.Create(_records, _saveStore, _saveVersion, id => gates.TryGet(id, out _), record,
+                newGameSlot: record == null ? _newGameSlot : (int?)null); // 고른 칸의 기존 파일은 첫 저장이 성공할 때 교체됩니다.
             record = context.Entry;
             if (record != null)
             {
@@ -244,7 +246,7 @@ namespace HumanGhost.Gameplay.Adapters
                 _data.Data.GetTable<HumanGhost.Data.Definitions.Stage>().Get(record.Snapshot.StageId);
                 foreach (int id in record.Snapshot.OpenedGates) _data.Data.GetTable<HumanGhost.Data.Definitions.GateConfig>().Get(id);
             }
-            Instantiate(_loadingPrefab).Begin(_newGameScene, _data.Data, context.SceneReady, covered);
+            Instantiate(_loadingPrefab).Begin(_newGameScene, _data.Data, context.SceneReady, covered, gameObject.scene.name);
             GameSaveContext.Set(context);
             Cursor.visible = false;
             return true;

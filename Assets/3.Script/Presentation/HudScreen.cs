@@ -33,7 +33,7 @@ namespace HumanGhost.Gameplay.Presentation
         private PlayerActor _player;
         private CurrencyWallet _wallet;
         [SerializeField] private Text _soul = null, _coins = null;
-        public void ConnectWallet(CurrencyWallet wallet) { Unsubscribe(); _wallet = wallet; if (isActiveAndEnabled) Subscribe(); }
+        public void ConnectWallet(CurrencyWallet wallet) { Unsubscribe(); _wallet = wallet; _shownSoul = _shownCoins = null; if (isActiveAndEnabled) Subscribe(); }
         private LanguageTextSource _text;
         public void ConnectText(LanguageTextSource text) { _text = text; RefreshLanguage(); }
         private void RefreshLanguage() { _shownHerbs = -1; _shownCooldown = -1; _scope?.Invalidate(); }
@@ -51,6 +51,7 @@ namespace HumanGhost.Gameplay.Presentation
         private float _bossHealth;
         private int _shownHerbs = -1, _shownCooldown = -1;
         private bool? _shownSkill;
+        private int? _shownSoul, _shownCoins;
 
         public void Connect(PlayerActor player, BossPoise boss, string bossName, int bossMaxPoise, bool showBossGauge, params CanvasGroup[] alsoFade)
         {
@@ -151,8 +152,8 @@ namespace HumanGhost.Gameplay.Presentation
         {
             if (_wallet != null)
             {
-                if (_soul != null) _soul.text = _wallet.GetBalance(MonsterRewards.SoulCurrencyId).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                if (_coins != null) _coins.text = _wallet.GetBalance(MonsterRewards.CoinCurrencyId).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ShowBalance(_soul, MonsterRewards.SoulCurrencyId, ref _shownSoul);
+                ShowBalance(_coins, MonsterRewards.CoinCurrencyId, ref _shownCoins);
             }
             RefreshStamina(_player.Stamina.Current);
             RefreshBoss();
@@ -183,6 +184,15 @@ namespace HumanGhost.Gameplay.Presentation
                 _skill.text = (_skillIcon == null ? key + "  " + Ui(51603, "결박 가르기") + " " : "") +
                     (cooldown > 0 ? string.Format(System.Globalization.CultureInfo.InvariantCulture, Ui(51604, "{0}초"), cooldown) : "");
             }
+        }
+
+        // 기력만 바뀐 갱신에서 재화 문자열을 다시 만들지 않습니다.
+        private void ShowBalance(Text label, int currencyId, ref int? shown)
+        {
+            int balance = _wallet.GetBalance(currencyId);
+            if (label == null || shown == balance) return;
+            shown = balance;
+            label.text = balance.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void UpdateBoss(int milliseconds)

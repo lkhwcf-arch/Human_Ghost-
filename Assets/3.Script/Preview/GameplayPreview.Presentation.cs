@@ -34,8 +34,7 @@ namespace HumanGhost.Gameplay.Preview
         {
             if (_presentationLocked == locked) return;
             _presentationLocked = locked;
-            // 보스 2페이즈 진행도 피해를 막으므로 둘 중 하나라도 있으면 막아 둡니다.
-            _actor?.SetCutsceneDamageBlocked(locked || _bossPhaseRunning);
+            RefreshDamageBlock();
             if (_speed != null) _speed.State.SetPauseOwner(_presentationPauseOwner, locked);
             if (_input != null && _actor != null) SetGameInputLocked(locked);
         }
@@ -80,11 +79,10 @@ namespace HumanGhost.Gameplay.Preview
                 actor.Definition.ID, position);
         }
 
-        // 2페이즈 전환이 시작될 때 StepBossPhase가 부릅니다. 대상 ID는 2페이즈 BossState ID입니다.
+        // 페이즈 전환이 시작될 때 StepBossPhase가 부릅니다. 대상 ID는 새로 들어간 BossState ID입니다.
         private void SendBossPhasePresentation()
         {
-            if (_presentationPlayer != null && _bossPhaseTwoState != 0)
-                _presentationPlayer.TryPlay(PresentationEventKind.BossPhaseChanged, _bossPhaseTwoState, _boss.transform.position);
+            _presentationPlayer?.TryPlay(PresentationEventKind.BossPhaseChanged, _boss.Actor.Phase.ID, _boss.transform.position);
         }
 
         // 지난 프레임 상태와 비교해 "바뀐 순간"에 한 번만 보냅니다. 전투 코어·이동 코드를 바꾸지 않고 상태만 읽습니다.
@@ -95,7 +93,9 @@ namespace HumanGhost.Gameplay.Preview
         {
             if (_presentationPlayer == null || !_subscribed || _actor == null) return;
             // 사망: 몬스터에 의한 사망과 낙사를 나누지 않습니다(12/24 확정). 방(씬)마다 한 번입니다.
-            if (_actor.IsDead && !_playerDeathSent)
+            // 대화·저장 등으로 잠금 연출을 시작할 수 없는 동안은 보냈다고 표시하지 않고 기다립니다(거절되어 사라지지 않게).
+            bool canSend = CanStartLockedPresentation() && !_presentationPlayer.IsLocked;
+            if (_actor.IsDead && !_playerDeathSent && canSend)
             {
                 _playerDeathSent = true;
                 _presentationPlayer.TryPlay(PresentationEventKind.PlayerDied, 0, _player.transform.position);
@@ -107,13 +107,14 @@ namespace HumanGhost.Gameplay.Preview
             // 보스 처치: 해체 중(Execute)이던 보스가 쓰러지면 해체, 아니면 처치입니다. 대상 ID는 보스 UnitStat ID입니다.
             if (_bossActive && _boss.Actor != null && !_bossDefeatSent)
             {
-                if (_boss.Actor.IsDead)
+                // 해체 여부는 살아 있는 동안만 갱신합니다. 기다리는 사이 바뀌면 해체가 처치로 잘못 나갑니다.
+                if (!_boss.Actor.IsDead) _bossExecuting = _boss.Actor.CurrentState == StateKey.Execute;
+                else if (canSend)
                 {
                     _bossDefeatSent = true;
                     _presentationPlayer.TryPlay(_bossExecuting ? PresentationEventKind.UnitExecuted : PresentationEventKind.UnitDefeated,
                         _boss.Actor.Definition.ID, _boss.transform.position);
                 }
-                _bossExecuting = _boss.Actor.CurrentState == StateKey.Execute;
             }
         }
 

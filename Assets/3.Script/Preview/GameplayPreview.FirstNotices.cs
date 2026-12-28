@@ -12,7 +12,6 @@ namespace HumanGhost.Gameplay.Preview
         private readonly HashSet<int> _queuedFirstNotices = new HashSet<int>();
         private int _showingFirstNotice;
         private bool? _firstNoticeCompleted;
-        private bool _noticePersistPending, _noticePersisting, _noticePersistFailed;
 
         private void QueueFirstNotice(int id)
         {
@@ -49,12 +48,9 @@ namespace HumanGhost.Gameplay.Preview
                 {
                     _queuedFirstNotices.Remove(id);
                     _progress.MarkNoticeViewed(id);
-                    _noticePersistPending = true; _noticePersistFailed = false;
                 }
                 else _firstNotices.Enqueue(id);
             }
-            if (_noticePersistPending && !_noticePersisting && !_noticePersistFailed && _saveSession != null && !_saveSession.IsSaving)
-                PersistFirstNotices();
             if (!_subscribed || _showingFirstNotice != 0 || _firstNotices.Count == 0 || _textbox == null || _textbox.IsOpen || _textbox.IsObjectiveOpen || _textbox.IsNoticeOpen ||
                 _speed == null || !CanPause() || HasPendingDialogue || (_cutscenes != null && _cutscenes.IsBusy) ||
                 (_shrineScreen != null && _shrineScreen.IsOpen) || (_pause != null && _pause.IsOpen)) return;
@@ -79,30 +75,11 @@ namespace HumanGhost.Gameplay.Preview
                 throw;
             }
         }
-        private async void PersistFirstNotices()
-        {
-            var lifetime = _saveLifetime; var session = _saveSession;
-            int[] notices = _progress.ViewedNotices;
-            _noticePersisting = true; _noticePersistPending = false;
-            try
-            {
-                bool saved = await session.SaveNoticeHistoryAsync(notices);
-                if (this != null && ReferenceEquals(lifetime, _saveLifetime) && !saved) _noticePersistPending = true;
-            }
-            catch (Exception error)
-            {
-                if (this == null || !ReferenceEquals(lifetime, _saveLifetime)) return;
-                _noticePersistPending = true; _noticePersistFailed = true;
-                Debug.LogException(new InvalidOperationException("첫 안내 확인 기록 저장에 실패했습니다. 기존 진행 기록은 유지합니다.", error), this);
-            }
-            finally { if (this != null && ReferenceEquals(lifetime, _saveLifetime)) _noticePersisting = false; }
-        }
         private void DisconnectFirstNotices()
         {
             bool showing = _showingFirstNotice != 0;
             _showingFirstNotice = 0; _firstNoticeCompleted = null;
             _firstNotices.Clear(); _queuedFirstNotices.Clear();
-            _noticePersisting = false; _noticePersistPending = false; _noticePersistFailed = false;
             if (showing && _textbox != null) _textbox.CancelObjective();
         }
     }

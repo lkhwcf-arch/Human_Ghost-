@@ -16,6 +16,7 @@ namespace HumanGhost.Gameplay.Preview
         [SerializeField] private Color _parryColor = Color.white;
         [SerializeField] private Color _unparryColor = Color.red;
         private MaterialPropertyBlock _properties;
+        private bool _cleared;
         private static readonly int _amount = Shader.PropertyToID("_WarningAmount");
         private static readonly int _color = Shader.PropertyToID("_WarningColor");
         private void Awake()
@@ -42,6 +43,9 @@ namespace HumanGhost.Gameplay.Preview
         private void Apply(float amount, Color color)
         {
             if (_properties == null) return;
+            // 꺼진 상태가 이어지면 다시 쓰지 않습니다. 보스는 BossPhaseTwoView가 같은 값을 매 프레임 쓰므로 계속 덮어씁니다.
+            if (amount == 0f && _cleared && _boss == null) return;
+            _cleared = amount == 0f;
             foreach (var renderer in _renderers)
             {
                 if (renderer == null) continue;

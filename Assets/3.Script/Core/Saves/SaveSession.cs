@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace HumanGhost.Gameplay
 {
     public enum SaveBuildMode { Demo, Release }
-    public enum SaveKind { NewGame, Manual, Automatic, NoticeHistory }
+    public enum SaveKind { NewGame, Manual, Automatic, ViewedHistory }
 
     // 구현체는 임시 파일 기록 후 교체하며, 실패 시 기존 슬롯을 보존해야 합니다.
     public interface ISaveStore
@@ -25,7 +25,9 @@ namespace HumanGhost.Gameplay
         private readonly int _version;
         private long _saveOrder;
 
-        public int Capacity => _mode == SaveBuildMode.Demo ? 10 : 1;
+        // 저장 칸 수입니다. 시험·출시가 같고, 저장소도 같은 값으로 읽을 슬롯 범위를 정합니다.
+        public const int SlotCount = 3;
+        public int Capacity => SlotCount;
         public bool ManualSaveEnabled => _mode == SaveBuildMode.Demo;
         public int? CurrentSlot { get; private set; }
         public SaveSnapshot CurrentSnapshot => CurrentSlot.HasValue && _records.TryGetValue(CurrentSlot.Value, out SaveRecord record)
@@ -78,10 +80,22 @@ namespace HumanGhost.Gameplay
             return true;
         }
 
-        public Task<bool> NewGameAsync(SaveSnapshot initial)
+        // 사망 뒤 이어하기에 쓸 현재 칸의 마지막 저장입니다. 이미 본 안내·대사·연출·컷씬만 더하고, 파일과 현재 기록은 바꾸지 않습니다.
+        public SaveRecord GetRestartRecord(GameProgressState progress)
+        {
+            if (progress == null) throw new ArgumentNullException(nameof(progress));
+            if (CurrentSnapshot == null) throw new InvalidOperationException("사망 뒤 돌아갈 저장 기록이 없습니다.");
+            SaveRecord current = _records[CurrentSlot.Value];
+            return new SaveRecord(current.Version, current.Slot, current.SavedAtUnixMs,
+                current.Snapshot.WithViewed(progress.ViewedNotices, progress.ViewedDialogues, progress.ViewedPresentations, progress.ViewedCutscenes), current.SaveOrder);
+        }
+
+        // chosenSlot은 타이틀에서 고른 칸이며 덮어쓰기 확인을 마친 값입니다. 화면 없이 시작할 때만 비워 두고 빈 칸, 없으면 가장 오래된 칸을 씁니다.
+        public Task<bool> NewGameAsync(SaveSnapshot initial, int? chosenSlot = null)
         {
             if (IsSaving) return Task.FromResult(false);
-            int slot = Enumerable.Range(1, Capacity).FirstOrDefault(index => !_records.ContainsKey(index));
+            if (chosenSlot < 1 || chosenSlot > Capacity) throw new ArgumentOutOfRangeException(nameof(chosenSlot), "저장 슬롯 범위를 확인하세요.");
+            int slot = chosenSlot ?? Enumerable.Range(1, Capacity).FirstOrDefault(index => !_records.ContainsKey(index));
             if (slot == 0) slot = GetRecords().Last().Slot;
             return WriteAsync(slot, initial.WithSavePoints(Array.Empty<int>()), SaveKind.NewGame);
         }
@@ -102,6 +116,14 @@ namespace HumanGhost.Gameplay
             return WriteAsync(CurrentSlot.Value, snapshot.WithSavePoints(_usedSavePoints.Concat(new[] { savePointId })), SaveKind.Automatic);
         }
 
+        // 저장 지점과 상관없이 확정된 결과(강화 구매·보스 처치)를 현재 칸에 남깁니다. 저장 지점 사용 이력은 바꾸지 않습니다.
+        public Task<bool> SaveProgressAsync(SaveSnapshot snapshot)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            if (IsSaving || !CurrentSlot.HasValue) return Task.FromResult(false);
+            return WriteAsync(CurrentSlot.Value, snapshot.WithSavePoints(_usedSavePoints), SaveKind.Automatic);
+        }
+
         private Task<bool> WriteAsync(int slot, SaveSnapshot snapshot, SaveKind kind)
         {
             Task<bool> operation = WriteCoreAsync(slot, snapshot, kind);
@@ -109,20 +131,20 @@ namespace HumanGhost.Gameplay
             return operation;
         }
 
-        // 안내 확인만 기록합니다. 체크포인트·위치·재화·저장 시각/정렬은 앞으로 당기지 않습니다.
-        public Task<bool> SaveNoticeHistoryAsync(IEnumerable<int> notices)
+        // 본 기록(안내·대사·연출·컷씬)만 기록합니다. 체크포인트·위치·재화·저장 시각/정렬은 앞으로 당기지 않습니다.
+        public Task<bool> SaveViewedHistoryAsync(IEnumerable<int> notices, IEnumerable<int> dialogues, IEnumerable<int> presentations, IEnumerable<int> cutscenes)
         {
-            if (notices == null) throw new ArgumentNullException(nameof(notices));
+            if (notices == null || dialogues == null || presentations == null || cutscenes == null) throw new ArgumentNullException(nameof(notices), "본 기록 목록 네 개가 필요합니다.");
             if (IsSaving || CurrentSnapshot == null) return Task.FromResult(false);
             SaveRecord previous = _records[CurrentSlot.Value];
-            SaveSnapshot snapshot = previous.Snapshot.WithNotices(previous.Snapshot.ViewedNotices.Concat(notices));
-            if (snapshot.ViewedNotices.SequenceEqual(previous.Snapshot.ViewedNotices)) return Task.FromResult(true);
-            Task<bool> operation = WriteNoticeHistoryAsync(previous, snapshot);
+            SaveSnapshot snapshot = previous.Snapshot.WithViewed(notices, dialogues, presentations, cutscenes);
+            if (ReferenceEquals(snapshot, previous.Snapshot)) return Task.FromResult(true);
+            Task<bool> operation = WriteViewedHistoryAsync(previous, snapshot);
             PendingWrite = operation;
             return operation;
         }
 
-        private async Task<bool> WriteNoticeHistoryAsync(SaveRecord previous, SaveSnapshot snapshot)
+        private async Task<bool> WriteViewedHistoryAsync(SaveRecord previous, SaveSnapshot snapshot)
         {
             IsSaving = true;
             try
@@ -130,7 +152,7 @@ namespace HumanGhost.Gameplay
                 var record = new SaveRecord(previous.Version, previous.Slot, previous.SavedAtUnixMs, snapshot, previous.SaveOrder);
                 await _store.WriteAsync(record);
                 _records[record.Slot] = record;
-                Saved?.Invoke(record, SaveKind.NoticeHistory);
+                Saved?.Invoke(record, SaveKind.ViewedHistory);
                 return true;
             }
             finally { IsSaving = false; }
@@ -145,7 +167,8 @@ namespace HumanGhost.Gameplay
                 await _store.WriteAsync(record);
                 _records[slot] = record;
                 _saveOrder = record.SaveOrder;
-                SetCurrent(record);
+                // 자동 저장은 타이틀에서 고른 칸(새 게임·이어하기)에 계속합니다. 수동 저장은 다른 칸에 사본만 남기고 기준 칸을 옮기지 않습니다.
+                if (kind != SaveKind.Manual) SetCurrent(record);
                 // 저장 성공과 소비자 오류는 구분합니다. 소비자 예외가 발생해도 성공한 기록을 되돌리지 않습니다.
                 Saved?.Invoke(record, kind);
                 return true;

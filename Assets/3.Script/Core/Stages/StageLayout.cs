@@ -94,11 +94,9 @@ namespace HumanGhost.Gameplay
     public sealed class StageRoles
     {
         private readonly Dictionary<int, string> _roles = new Dictionary<int, string>();
-        // 새 게임 시작·보스방 사망 복귀 마을(VILLAGE, 하나)과 장부방(LEDGER, 하나)입니다.
+        // 새 게임 시작 마을(VILLAGE, 하나)과 장부방(LEDGER, 하나)입니다.
         public int VillageStage { get; }
         public int LedgerStage { get; }
-        // 장부 조사 뒤 초반 사망 시 보내는 맵입니다(마을의 NextStage).
-        public int? StageAfterLedger { get; }
         // 편집기 이동·보스 시험용 첫 보스방(BOSS)입니다. 규칙 판정은 IsBoss를 씁니다.
         public int FirstBossStage { get; }
 
@@ -116,7 +114,6 @@ namespace HumanGhost.Gameplay
             if (village == null || LedgerStage == 0 || FirstBossStage == 0)
                 throw new InvalidOperationException("Stage.Role에 VILLAGE·LEDGER·BOSS 맵이 필요합니다.");
             VillageStage = village.ID;
-            StageAfterLedger = village.NextStage;
         }
 
         public bool IsVillage(int stageId) => Is(stageId, "VILLAGE");

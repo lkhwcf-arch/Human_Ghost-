@@ -20,7 +20,8 @@ namespace HumanGhost.Gameplay.Preview
 
         private void OpenShrine()
         {
-            if (!CanPause() || _saveFlow == null || !_saveFlow.IsPlayable || _shrineSaving
+            // 다른 저장(첫 안내 기록 등)이 쓰는 중이면 열지 않습니다. 열면 회복·저장 없이 화면만 뜹니다.
+            if (!CanPause() || _saveFlow == null || !_saveFlow.IsPlayable || _saveFlow.IsBusy || _shrineSaving
                 || _shrineClosedFrame >= 0 || (_shrineScreen != null && _shrineScreen.IsOpen)) return;
             try
             {

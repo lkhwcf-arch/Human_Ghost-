@@ -17,6 +17,8 @@ namespace HumanGhost.Gameplay.Preview
         private GameObject _cutsceneRoot;
         private DemoEndingFlow _ending;
         private bool _endingReturnPending;
+        // 시연 마무리 문구부터 타이틀 복귀까지 피해를 막는 중인지입니다.
+        private bool _endingDamageBlocked;
         // 명부 조사는 Cutscene Ledger 대신 Dialogue(LEDGER_INVESTIGATE)를 사용합니다. GameplayPreview.Dialogues 참고.
         private int _endingCutsceneId;
         private void ConnectCutsceneData()
@@ -34,11 +36,16 @@ namespace HumanGhost.Gameplay.Preview
             if (_cutscenes == null)
                 _cutscenes = CutsceneHost.Create(_cutscenePrefab, transform, _shrineModalBinding, out _cutsceneRoot);
             if (!_cutscenes.TryPlay(_catalog, id, _audio)) return false;
-            _actor.SetCutsceneDamageBlocked(true);
             _pendingCutsceneId = id;
             _afterCutscene = complete;
+            RefreshDamageBlock();
             return true;
         }
+        // 피해 차단은 네 소유자(컷씬·시연 마무리·잠금 연출·보스 전환) 상태의 합입니다. 각자 자기 상태만 바꾸고 이것을 불러
+        // 먼저 끝난 쪽이 다른 쪽의 차단을 풀지 않게 합니다.
+        private void RefreshDamageBlock()
+            => _actor?.SetCutsceneDamageBlocked(_afterCutscene != null || _endingDamageBlocked || _presentationLocked || _bossPhaseRunning);
+
         private void StepCutsceneFlow()
         {
             if (_endingReturnPending && !_modalBlocked && !LoadingScreen.IsActive)
@@ -52,7 +59,7 @@ namespace HumanGhost.Gameplay.Preview
             if (_cutscenes != null && !_cutscenes.TryTakeResult(out reason)) return;
             Action complete = _afterCutscene;
             _afterCutscene = null;
-            _actor.SetCutsceneDamageBlocked(false);
+            RefreshDamageBlock();
             int id = _pendingCutsceneId;
             _pendingCutsceneId = 0;
             if (!reason.AllowsProgress())
@@ -96,7 +103,7 @@ namespace HumanGhost.Gameplay.Preview
                 if (_loadingPrefab == null) throw new InvalidOperationException("타이틀 복귀 화면을 연결해 주세요.");
                 if (!_ending.TryFinish()) return;
                 DemoEndingFlow flow = _ending;
-                _actor.SetCutsceneDamageBlocked(true);
+                _endingDamageBlocked = true; RefreshDamageBlock();
                 var text = new LanguageTextSource(_catalog);
                 string notice = string.Join("\n", Array.ConvertAll(_endingTextIds, id => text.Read(id, LanguageSettings.Current)));
                 // 1114 A2 기획 제안: 검은 화면 가운데 문구, 정해진 시간 뒤 또는 넘기기 입력으로 타이틀.
@@ -105,9 +112,9 @@ namespace HumanGhost.Gameplay.Preview
                     {
                         if (this == null || !isActiveAndEnabled || !ReferenceEquals(_ending, flow)) return;
                         if (_actor != null && !_actor.IsDead && flow.Complete()) _endingReturnPending = true;
-                        else { flow.Fail(); _actor?.SetCutsceneDamageBlocked(false); }
+                        else { flow.Fail(); _endingDamageBlocked = false; RefreshDamageBlock(); }
                     });
-                if (!opened) { flow.Fail(); _actor.SetCutsceneDamageBlocked(false); }
+                if (!opened) { flow.Fail(); _endingDamageBlocked = false; RefreshDamageBlock(); }
             }
             catch (Exception error) { FailEnding(error); }
         }
@@ -119,13 +126,12 @@ namespace HumanGhost.Gameplay.Preview
         private void FailEnding(Exception error)
         {
             _ending?.Fail(); _endingReturnPending = false;
-            _actor?.SetCutsceneDamageBlocked(false);
+            _endingDamageBlocked = false; RefreshDamageBlock();
             ReportCutsceneError(error);
         }
         private void DisconnectCutscenes()
         {
             _ending = null; _endingReturnPending = false; _endingWaitMilliseconds = 0;
-            _actor?.SetCutsceneDamageBlocked(false);
             if (_afterCutscene != null && _cutscenes != null)
             {
                 _cutscenes.Cancel();
@@ -133,6 +139,7 @@ namespace HumanGhost.Gameplay.Preview
             }
             _afterCutscene = null;
             _pendingCutsceneId = 0;
+            _endingDamageBlocked = false; RefreshDamageBlock();
             if (_cutsceneRoot != null)
             {
                 _cutsceneRoot.SetActive(false);

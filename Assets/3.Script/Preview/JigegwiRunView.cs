@@ -26,6 +26,8 @@ namespace HumanGhost.Gameplay.Preview
         private long _timeMilliseconds;
         private MillisecondClock _clock;
         private bool _visible;
+        // [정수화 미적용 이유] SampleAnimation에 마지막으로 넘긴 초(표시 캐시)입니다. 음수면 다시 샘플링합니다.
+        private float _sampledTime = -1f;
         private MaterialPropertyBlock _properties;
 
         private void Awake()
@@ -41,6 +43,7 @@ namespace HumanGhost.Gameplay.Preview
         private void Show(bool visible)
         {
             _visible = visible;
+            if (!visible) _sampledTime = -1f;
             if (_source != null) _source.enabled = !visible;
             if (_rig != null && _rig.activeSelf != visible) _rig.SetActive(visible);
         }
@@ -58,7 +61,8 @@ namespace HumanGhost.Gameplay.Preview
             _timeMilliseconds %= System.Math.Max(1, MillisecondClock.ToMilliseconds(_run.length));
             // [정수화 미적용 이유] AnimationClip.SampleAnimation은 클립 안 시각을 초(float)로만 받습니다. 경과는 정수 ms로 누적하고 넘기는 순간에만 초로 바꿉니다.
             float sampleTime = BossPhaseTwoView.Frame(_timeMilliseconds / 1000f, _framesPerSecond);
-            _run.SampleAnimation(_rig, sampleTime);
+            // 10fps로 끊은 같은 프레임이면 자세가 같으므로 다시 샘플링하지 않습니다.
+            if (sampleTime != _sampledTime) { _run.SampleAnimation(_rig, sampleTime); _sampledTime = sampleTime; }
             _rig.transform.localScale = new Vector3(_baseScale.x * (actor.Facing > 0 ? -1f : 1f), _baseScale.y, _baseScale.z);
             Vector3 position = _source.transform.position;
             position.y = _ground.bounds.min.y - (_sourceFeet + _groundOffset.Evaluate(sampleTime)) * _rig.transform.lossyScale.y;

@@ -1,135 +1,95 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
-using System.IO;
+using System.Collections.Generic;
+using HumanGhost.Data.Definitions;
+using HumanGhost.Data.Storage;
 using HumanGhost.Gameplay.Presentation;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace HumanGhost.Gameplay.Adapters
 {
-    // 타이틀은 파일 조회와 실행 담당 연결만 소유하며 목록·확인·날짜 표시는 공통 화면에 맡깁니다.
+    // 타이틀에서 저장 칸 하나를 고르는 창입니다(이어하기, 새 게임을 저장할 칸). 여기서 고른 칸이 자동 저장의 기준이 됩니다.
+    // 파일은 읽지 않습니다. 기록과 고른 뒤의 처리는 여는 쪽이 전달하고, 닫히면 전달받은 참조를 모두 비웁니다.
     public sealed class TitleSaveSelection : MonoBehaviour
     {
-        [SerializeField, InspectorName("테스트 저장 선택 사용")] private bool _enableForTests = true;
-        [SerializeField] private TitleSceneHost _host = null;
-        [SerializeField] private Button _openButton = null;
         [SerializeField] private SaveSlotScreen _screen = null;
-        [SerializeField, InspectorName("테스트 저장 하위 폴더")] private string _saveSubdirectory = "Saves/Demo";
-        [SerializeField, InspectorName("지원 저장 버전")] private int _saveVersion = 1;
-        private Func<SaveRecord, bool> _load;
-        private JsonSaveStore _store;
-        private SaveSession _session;
-        private bool _busy;
-        private LanguageTextSource _text;
-        public void ConnectText(LanguageTextSource text) => _text = text ?? throw new ArgumentNullException(nameof(text));
-        private string LoadFailure => string.Format(_text.ReadUi(52104), _text.ReadUi(52114));
-        private int _generation;
+        [SerializeField, InspectorName("덮어쓰기 팝업 ID")] private int _overwritePopupId = 15002;
+        private IReadOnlyDataCatalog _data;
+        private IReadOnlyList<SaveSlotEntry> _slots;
+        private Func<SaveSlotEntry, bool> _pick;
+        private Action _cancelled;
+        private bool _newGame;
         public bool IsOpen { get; private set; }
 
-        public void ConnectLoadHandler(Func<SaveRecord, bool> load)
-        {
-            if (load == null) throw new ArgumentNullException(nameof(load));
-            if (_load != null && _load != load) throw new InvalidOperationException("저장 기록 실행 담당이 이미 연결되어 있습니다.");
-            _load = load;
-        }
-        public void DisconnectLoadHandler(Func<SaveRecord, bool> load) { if (_load == load) _load = null; }
-        private void Awake()
-        {
-            _screen.Hide();
-            _openButton.gameObject.SetActive(_enableForTests);
-        }
+        private void Awake() => _screen.Hide();
         private void OnEnable()
         {
-            _openButton.onClick.AddListener(Open);
             _screen.SelectionRequested += Select;
-            _screen.CloseRequested += Close;
+            _screen.CloseRequested += Cancel;
         }
         private void OnDisable()
         {
-            if (_openButton != null) _openButton.onClick.RemoveListener(Open);
             if (_screen != null)
             {
                 _screen.SelectionRequested -= Select;
-                _screen.CloseRequested -= Close;
+                _screen.CloseRequested -= Cancel;
             }
-            Close();
+            Cancel();
         }
 
-        public async void Open()
+        // pick은 고른 칸으로 실행을 시작했으면 true입니다. false면 창을 유지합니다. cancelled는 고르지 않고 닫을 때 한 번 부릅니다.
+        public void Open(IReadOnlyDataCatalog data, IReadOnlyList<SaveSlotEntry> slots, bool newGame, Func<SaveSlotEntry, bool> pick, Action cancelled)
         {
-            if (!_enableForTests || !isActiveAndEnabled || IsOpen || !_host.CanOpenSaveSelection) return;
-            if (_text == null) { _host.ReportError(new InvalidOperationException("저장 기록 선택의 언어팩을 먼저 연결해 주세요."), "타이틀 기록 선택"); return; }
+            if (IsOpen || !isActiveAndEnabled) throw new InvalidOperationException("저장 기록 선택 창을 열 수 없는 상태입니다.");
+            _data = data ?? throw new ArgumentNullException(nameof(data));
+            _pick = pick ?? throw new ArgumentNullException(nameof(pick));
+            _cancelled = cancelled ?? throw new ArgumentNullException(nameof(cancelled));
+            _slots = slots ?? throw new ArgumentNullException(nameof(slots));
+            _newGame = newGame;
+            _screen.Show(Ui(51006), _slots, Ui(51802), "↑↓ " + Ui(51506) + " / Enter " + Ui(51507) + " / Esc " + Ui(51508));
             IsOpen = true;
-            _busy = true;
-            int generation = ++_generation;
-            try
-            {
-                _screen.Show(_text.ReadUi(51006), Array.Empty<SaveSlotEntry>(), "", "");
-                _screen.SetBusy(true, true);
-                if (_store == null) _store = new JsonSaveStore(GetSaveDirectory(), _saveVersion);
-                var records = await _store.ReadAsync();
-                if (!IsCurrent(generation)) return;
-                _session = new SaveSession(SaveBuildMode.Demo, _saveVersion, _store,
-                    () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), records);
-                var slots = _session.GetSlots(false);
-                _screen.Show(_text.ReadUi(51006), slots, _text.ReadUi(51802), slots.Count == 0
-                    ? _text.ReadUi(51802) : "↑↓ " + _text.ReadUi(51506) + " / Enter " + _text.ReadUi(51507) + " / Esc " + _text.ReadUi(51508));
-            }
-            catch (Exception error)
-            {
-                if (!IsCurrent(generation)) return;
-                _screen.ShowStatus(LoadFailure);
-                Debug.LogException(new InvalidOperationException("타이틀 저장 기록 조회에 실패했습니다.", error), this);
-            }
-            finally { if (IsCurrent(generation)) { _busy = false; _screen.SetBusy(false); } }
         }
 
         public void Move(int direction) { if (IsOpen) _screen.Move(direction); }
         public void Submit() { if (IsOpen) _screen.Submit(); }
+        // 덮어쓰기 확인이 열려 있으면 그 확인만 닫고 목록으로 돌아갑니다.
+        public void Back() { if (IsOpen) _screen.Cancel(); }
+
         private void Select(int index)
         {
-            if (!IsOpen || _busy) return;
-            if (_load == null) { _screen.ShowStatus(LoadFailure); return; }
-            _busy = true;
-            try
-            {
-                _screen.SetBusy(true);
-                if (_load(_session.GetSlots(false)[index].Record)) { if (this != null) Close(); }
-                else _screen.ShowStatus(LoadFailure);
-            }
-            catch (Exception error)
-            {
-                if (this == null) return;
-                _screen.ShowStatus(LoadFailure);
-                Debug.LogException(new InvalidOperationException("타이틀 저장 기록 실행에 실패했습니다.", error), this);
-            }
-            finally { if (this != null) { _busy = false; if (IsOpen) _screen.SetBusy(false); } }
+            if (!IsOpen) return;
+            SaveSlotEntry slot = _slots[index];
+            if (!_newGame || slot.Record == null) { Pick(slot); return; }
+            Popup popup = _data.GetTable<Popup>().Get(_overwritePopupId);
+            _screen.Confirm(Text(popup.BodyTextID) + "\n" + SaveSlotScreen.FormatDate(slot.Record), Text(popup.Button1TextID), Text(popup.Button2TextID),
+                popup.DefaultButton == 1, popup.CancelButton == 1, accepted => { if (accepted) Pick(slot); });
         }
-        public void Close()
+
+        private void Pick(SaveSlotEntry slot)
         {
-            ++_generation;
+            bool started = false;
+            try { started = _pick(slot); }
+            catch (Exception error) { Debug.LogException(new InvalidOperationException("타이틀에서 고른 칸으로 시작하지 못했습니다.", error), this); }
+            if (this == null || !IsOpen) return;
+            if (started) Release();
+            else _screen.ShowStatus(string.Format(Ui(52104), Ui(52114)));
+        }
+
+        private void Cancel()
+        {
+            if (!IsOpen) return;
+            Action cancelled = _cancelled;
+            Release();
+            cancelled();
+        }
+
+        private void Release()
+        {
             IsOpen = false;
-            _busy = false;
+            _data = null; _slots = null; _pick = null; _cancelled = null;
             if (_screen != null) _screen.Hide();
         }
-#if UNITY_EDITOR
-        public void StripFromReleaseBuild()
-        {
-            // 정규 메뉴 마우스가 쓰는 이벤트 시스템·레이캐스터는 출시 빌드에도 남깁니다.
-            GameObject button = _openButton.gameObject, panel = _screen.gameObject;
-            DestroyImmediate(this);
-            DestroyImmediate(button); DestroyImmediate(panel);
-        }
-#endif
-        private bool IsCurrent(int generation) => this != null && isActiveAndEnabled && _screen != null && IsOpen && _generation == generation;
-        private string GetSaveDirectory()
-        {
-            string root = Path.GetFullPath(Application.persistentDataPath) + Path.DirectorySeparatorChar;
-            string directory = Path.GetFullPath(Path.Combine(root, _saveSubdirectory));
-            if (Path.IsPathRooted(_saveSubdirectory) || !directory.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("테스트 저장 폴더는 게임 저장 경로 내부의 하위 폴더여야 합니다.");
-            return directory;
-        }
+
+        private string Ui(int id) => LanguageTextSource.SelectUi(_data, id);
+        private string Text(int id) => LanguageTextSource.Select(_data.GetTable<Language>().Get(id));
     }
 }
-#endif

@@ -37,7 +37,7 @@ flowchart TD
 
 | 위치 | 책임·배치 이유 |
 | --- | --- |
-| Core/Interaction/DialogueSession | ALL·LAST_LINE·ONCE와 정상 완료·중단 구분. 원본을 복사해 실행하며 영구 저장에 새 항목을 만들지 않음 |
+| Core/Interaction/DialogueSession | ALL·LAST_LINE·ONCE와 정상 완료·중단 구분. 원본을 복사해 실행. 끝까지 본 기록은 `GameProgressState`를 거쳐 저장 파일에 남음(2026-12-28) |
 | Adapters/DialogueRunner | 초기화된 GameDataAssets의 JSON을 한 번 읽고 세션·화면·정지 연결. 런타임 Assets 파일 탐색·새 비동기 없음 |
 | Adapters/Interaction/NpcTalk | 기존 등록 계약을 상속. NpcID·이름·말 걸기와 소유자 해제 시 대화 취소 |
 | Presentation/TextboxScreen·Core/Interaction/TextboxPlayback | 기존 진행에 줄별 화자 ID와 정지 대화의 비배율 시간 표시만 추가 |

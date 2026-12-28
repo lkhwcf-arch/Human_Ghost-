@@ -49,12 +49,15 @@ namespace HumanGhost.Gameplay
         public GalimgilSnapshot Galimgil { get; }
         public ExecutionRewardSnapshot Executions { get; }
         public IReadOnlyList<int> ViewedNotices { get; }
+        public IReadOnlyList<int> ViewedDialogues { get; }
+        public IReadOnlyList<int> ViewedPresentations { get; }
 
         public SaveSnapshot(int stageId, int shrineId, int positionX, int positionY, int hp, int herbs,
             IEnumerable<int> clearedStages, IEnumerable<int> activeShrines, IEnumerable<int> openedGates,
             IEnumerable<int> viewedCutscenes, IEnumerable<int> usedSavePoints, IEnumerable<MonsterSpawnId> defeatedMonsters = null,
             RewardSnapshot rewards = null, UpgradeSnapshot upgrades = null, GalimgilSnapshot galimgil = null,
-            ExecutionRewardSnapshot executions = null, IEnumerable<int> viewedNotices = null)
+            ExecutionRewardSnapshot executions = null, IEnumerable<int> viewedNotices = null,
+            IEnumerable<int> viewedDialogues = null, IEnumerable<int> viewedPresentations = null)
         {
             if (stageId <= 0 || shrineId < 0 || hp < 0 || herbs < 0)
                 throw new ArgumentOutOfRangeException(nameof(stageId), "저장 위치와 자원 값이 유효하지 않습니다.");
@@ -69,6 +72,8 @@ namespace HumanGhost.Gameplay
             Galimgil = galimgil ?? new GalimgilSnapshot();
             Executions = executions ?? new ExecutionRewardSnapshot();
             ViewedNotices = CopyIds(viewedNotices ?? Array.Empty<int>());
+            ViewedDialogues = CopyIds(viewedDialogues ?? Array.Empty<int>());
+            ViewedPresentations = CopyIds(viewedPresentations ?? Array.Empty<int>());
             ClearedStages = CopyIds(clearedStages);
             ActiveShrines = CopyIds(activeShrines);
             OpenedGates = CopyIds(openedGates);
@@ -83,12 +88,20 @@ namespace HumanGhost.Gameplay
 
         internal SaveSnapshot WithSavePoints(IEnumerable<int> savePoints) => Copy(savePoints, OpenedGates);
         internal SaveSnapshot WithOpenedGates(IEnumerable<int> openedGates) => Copy(UsedSavePoints, openedGates);
-        internal SaveSnapshot WithNotices(IEnumerable<int> notices) => new SaveSnapshot(
+        // 본 기록만 합친 사본입니다. 추가된 ID가 없으면 자기 자신을 돌려줍니다.
+        internal SaveSnapshot WithViewed(IEnumerable<int> notices, IEnumerable<int> dialogues, IEnumerable<int> presentations, IEnumerable<int> cutscenes)
+        {
+            int[] addedNotices = notices.Except(ViewedNotices).ToArray(), addedDialogues = dialogues.Except(ViewedDialogues).ToArray(),
+                addedPresentations = presentations.Except(ViewedPresentations).ToArray(), addedCutscenes = cutscenes.Except(ViewedCutscenes).ToArray();
+            return addedNotices.Length + addedDialogues.Length + addedPresentations.Length + addedCutscenes.Length == 0 ? this : new SaveSnapshot(
             StageId, ShrineId, PositionX, PositionY, Hp, Herbs, ClearedStages, ActiveShrines, OpenedGates,
-            ViewedCutscenes, UsedSavePoints, DefeatedMonsters, Rewards, Upgrades, Galimgil, Executions, notices);
+            ViewedCutscenes.Concat(addedCutscenes), UsedSavePoints, DefeatedMonsters, Rewards, Upgrades, Galimgil, Executions,
+            ViewedNotices.Concat(addedNotices), ViewedDialogues.Concat(addedDialogues), ViewedPresentations.Concat(addedPresentations));
+        }
         private SaveSnapshot Copy(IEnumerable<int> savePoints, IEnumerable<int> openedGates) => new SaveSnapshot(
             StageId, ShrineId, PositionX, PositionY, Hp, Herbs,
-            ClearedStages, ActiveShrines, openedGates, ViewedCutscenes, savePoints, DefeatedMonsters, Rewards, Upgrades, Galimgil, Executions, ViewedNotices);
+            ClearedStages, ActiveShrines, openedGates, ViewedCutscenes, savePoints, DefeatedMonsters, Rewards, Upgrades, Galimgil, Executions,
+            ViewedNotices, ViewedDialogues, ViewedPresentations);
 
         private static IReadOnlyList<int> CopyIds(IEnumerable<int> source)
         {

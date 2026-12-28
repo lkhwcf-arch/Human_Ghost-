@@ -8,29 +8,26 @@ namespace HumanGhost.Gameplay
     {
         private readonly HashSet<int> _openedGates = new HashSet<int>();
         private readonly HashSet<int> _activeShrines = new HashSet<int>();
+        // 본 기록(안내·대사·연출·컷씬)에 처음 보는 ID가 추가된 뒤 알립니다. 복원에서는 알리지 않습니다. 구독자(맵 조립자)가 자기 수명이 끝날 때 해제합니다.
+        public event Action ViewedHistoryChanged;
         private readonly HashSet<int> _viewedDialogues = new HashSet<int>();
+        public int[] ViewedDialogues => Copy(_viewedDialogues);
         public bool HasViewedDialogue(int id) => _viewedDialogues.Contains(id);
-        public void MarkDialogueViewed(int id)
-        {
-            if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
-            _viewedDialogues.Add(id);
-        }
+        public void MarkDialogueViewed(int id) => MarkViewed(_viewedDialogues, id);
         private readonly HashSet<int> _viewedCutscenes = new HashSet<int>();
-        // 끝까지 봤거나 스킵한 연출 시간표 ID입니다. 방 이동·사망 재시작에도 유지하며 아직 저장 파일에는 넣지 않습니다(다른 기록을 불러오면 비움).
+        // 끝까지 봤거나 스킵한 연출 시간표 ID입니다. 방 이동·사망 재시작에도 유지하고 저장 파일에 남깁니다.
         private readonly HashSet<int> _viewedPresentations = new HashSet<int>();
+        public int[] ViewedPresentations => Copy(_viewedPresentations);
         public bool HasViewedPresentation(int id) => _viewedPresentations.Contains(id);
-        public void MarkPresentationViewed(int id)
-        {
-            if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
-            _viewedPresentations.Add(id);
-        }
+        public void MarkPresentationViewed(int id) => MarkViewed(_viewedPresentations, id);
         private readonly HashSet<int> _viewedNotices = new HashSet<int>();
         public int[] ViewedNotices => Copy(_viewedNotices);
         public bool HasViewedNotice(int id) => _viewedNotices.Contains(id);
-        public void MarkNoticeViewed(int id)
+        public void MarkNoticeViewed(int id) => MarkViewed(_viewedNotices, id);
+        private void MarkViewed(HashSet<int> viewed, int id)
         {
             if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
-            _viewedNotices.Add(id);
+            if (viewed.Add(id)) ViewedHistoryChanged?.Invoke();
         }
         private readonly HashSet<MonsterSpawnId> _defeatedMonsters = new HashSet<MonsterSpawnId>();
         public StageProgress Progress { get; private set; } = new StageProgress();
@@ -61,14 +58,7 @@ namespace HumanGhost.Gameplay
         // 0은 새 게임(아직 맵에 들어가지 않음)입니다. 시작 맵은 데이터(Stage.Role VILLAGE)가 정합니다.
         public int CurrentStage { get; private set; }
         public int ShrineId { get; private set; }
-        public bool CheckpointPassed => ShrineId != 0;
         public string ArrivalAnchor { get; private set; }
-        public string StageEntrance { get; private set; }
-        public void SetStageEntrance(string anchor)
-        {
-            if (string.IsNullOrWhiteSpace(anchor)) throw new ArgumentException("맵 입구 앵커를 연결해 주세요.", nameof(anchor));
-            StageEntrance = anchor;
-        }
         public int? CarriedHealth { get; private set; }
         public int CarriedHerbs { get; private set; }
         public int[] OpenedGates => Copy(_openedGates);
@@ -82,11 +72,11 @@ namespace HumanGhost.Gameplay
         public void OpenGate(int id) => _openedGates.Add(id);
         public void MarkBossDefeated(int id) => Progress.Clear(id);
         public void MarkMonsterDefeated(MonsterSpawnId id) => _defeatedMonsters.Add(id);
-        public void MarkCutsceneViewed(int id) => _viewedCutscenes.Add(id);
+        public void MarkCutsceneViewed(int id) => MarkViewed(_viewedCutscenes, id);
         public void ActivateShrine(int id) { ShrineId = id; _activeShrines.Add(id); }
         public void Travel(int stageId, string anchor, int health, int herbs)
         {
-            CurrentStage = stageId; ArrivalAnchor = StageEntrance = anchor; CarriedHealth = health; CarriedHerbs = herbs;
+            CurrentStage = stageId; ArrivalAnchor = anchor; CarriedHealth = health; CarriedHerbs = herbs;
         }
         public string TakeArrival() { string anchor = ArrivalAnchor; ArrivalAnchor = null; return anchor; }
         public void ClearCarriedVitals() { CarriedHealth = null; CarriedHerbs = 0; }
@@ -103,36 +93,11 @@ namespace HumanGhost.Gameplay
             Replace(_activeShrines, snapshot.ActiveShrines);
             Replace(_viewedCutscenes, snapshot.ViewedCutscenes);
             Replace(_viewedNotices, snapshot.ViewedNotices);
-            _viewedPresentations.Clear();
+            Replace(_viewedDialogues, snapshot.ViewedDialogues);
+            Replace(_viewedPresentations, snapshot.ViewedPresentations);
             Replace(_defeatedMonsters, snapshot.DefeatedMonsters);
             CurrentStage = snapshot.StageId; ShrineId = snapshot.ShrineId;
-            ArrivalAnchor = StageEntrance = null; ClearCarriedVitals();
-        }
-        // 맵 역할(보스방·마을·장부방)은 데이터(StageRoles)로 판단합니다.
-        public void RestartAfterDeath(SaveSnapshot lastSaved, StageRoles stages)
-        {
-            if (stages == null) throw new ArgumentNullException(nameof(stages));
-            if (Rewards != null && !Rewards.ApplyDeathLoss()) throw new InvalidOperationException("사망 재화 손실을 적용하지 못했습니다.");
-            Executions?.Restore(lastSaved?.Executions ?? new ExecutionRewardSnapshot());
-            _defeatedMonsters.Clear();
-            if (lastSaved != null) _defeatedMonsters.UnionWith(lastSaved.DefeatedMonsters);
-            ClearCarriedVitals();
-            // 보스방만 마지막 서낭당, 필드는 죽은 맵에 들어온 입구를 유지합니다.
-            if (CurrentStage == 0) CurrentStage = stages.VillageStage;
-            if (stages.IsBoss(CurrentStage))
-            {
-                CurrentStage = CheckpointPassed ? ShrineId : stages.VillageStage;
-                ArrivalAnchor = CheckpointPassed ? "Respawn_Seonangdang" : null;
-                StageEntrance = null;
-            }
-            else ArrivalAnchor = StageEntrance;
-            // 조사 완료 뒤의 초반 사망은 장부방을 반복하지 않습니다. 후반 서낭당은 우선 유지합니다.
-            if (stages.StageAfterLedger.HasValue && Progress.IsCleared(stages.LedgerStage)
-                && (stages.IsVillage(CurrentStage) || stages.IsLedger(CurrentStage)))
-            {
-                CurrentStage = stages.StageAfterLedger.Value;
-                ArrivalAnchor = StageEntrance = null;
-            }
+            ArrivalAnchor = null; ClearCarriedVitals();
         }
         private static T[] Copy<T>(HashSet<T> source) { var result = new T[source.Count]; source.CopyTo(result); return result; }
         private static void Replace<T>(HashSet<T> target, IEnumerable<T> source) { target.Clear(); target.UnionWith(source); }

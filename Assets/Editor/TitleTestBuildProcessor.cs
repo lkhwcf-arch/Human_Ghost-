@@ -1,6 +1,5 @@
 ﻿#if UNITY_EDITOR
 using HumanGhost.Gameplay.Adapters;
-using HumanGhost.Gameplay.Presentation;
 using HumanGhost.Gameplay.Preview;
 using UnityEditor;
 using UnityEditor.Build;
@@ -41,16 +40,8 @@ namespace HumanGhost.EditorTools
                 foreach (var reset in root.GetComponentsInChildren<DemoResetHost>(true))
                 { Unpack(reset.gameObject, unpack); reset.StripFromReleaseBuild(); }
                 var manualScreens = root.GetComponentsInChildren<ManualSaveHost>(true);
-                var slotScreens = root.GetComponentsInChildren<SaveSlotScreen>(true);
-                foreach (var selection in root.GetComponentsInChildren<TitleSaveSelection>(true))
-                {
-                    Unpack(selection.gameObject, unpack);
-                    selection.StripFromReleaseBuild();
-                }
                 foreach (var manualScreen in manualScreens)
                     if (manualScreen != null) { Unpack(manualScreen.gameObject, unpack); manualScreen.StripFromReleaseBuild(); }
-                foreach (var slotScreen in slotScreens)
-                    if (slotScreen != null) { Unpack(slotScreen.gameObject, unpack); Object.DestroyImmediate(slotScreen.gameObject); }
             }
         }
 

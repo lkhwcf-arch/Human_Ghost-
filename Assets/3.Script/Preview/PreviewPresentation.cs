@@ -32,7 +32,8 @@ namespace HumanGhost.Gameplay.Preview
                 actor.DisplayChanged += invalidate;
                 _playerScope.Invalidate();
             }
-            if (_playerScope.TryConsumeRefresh())
+            // 꺼진 이름표의 문구는 만들지 않습니다. 갱신 예약은 남아 있어 켜지면 바로 반영합니다.
+            if (label.gameObject.activeInHierarchy && _playerScope.TryConsumeRefresh())
             {
                 SetText(label, "플레이어 " + actor.Definition.ID + "\n" + GetStateLabel(actor.CurrentState) +
                     "\n체력 " + actor.Health + "\n스태미나 " + actor.Stamina.Current +
@@ -59,7 +60,7 @@ namespace HumanGhost.Gameplay.Preview
                 scope.Add(() => actor.States.Changed -= stateChanged); actor.States.Changed += stateChanged;
                 scope.Invalidate();
             }
-            if (_bossScope.TryConsumeRefresh())
+            if (label.gameObject.activeInHierarchy && _bossScope.TryConsumeRefresh())
             {
                 SetText(label, "보스 " + actor.Definition.ID + " · 페이즈 " + (actor.Phase.Phase + 1) + "\n" + GetStateLabel(actor.CurrentState) +
                     "\n체력 " + actor.Health + "\n체세 " + actor.Poise);

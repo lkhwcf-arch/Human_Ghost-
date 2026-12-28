@@ -37,9 +37,11 @@ namespace HumanGhost.EditorTools
         public static void Run()
         {
             Scene previous = SceneManager.GetActiveScene();
+            // 배치 모드는 저장하지 않은 빈 씬으로 시작해 추가 씬을 만들 수 없으므로 그 씬을 대신합니다(편집 중인 씬은 바꾸지 않음).
+            NewSceneMode sceneMode = Application.isBatchMode && string.IsNullOrEmpty(previous.path) ? NewSceneMode.Single : NewSceneMode.Additive;
             // 편집 모드와 Play 모드의 장면 생성 API가 다릅니다. Play 중에는 EditorSceneManager.NewScene을 쓸 수 없습니다.
             Scene scene = Application.isPlaying ? SceneManager.CreateScene("SlopeGroundingVerification")
-                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, sceneMode);
             bool success = false;
             try
             {
@@ -69,7 +71,7 @@ namespace HumanGhost.EditorTools
             {
                 if (previous.IsValid()) SceneManager.SetActiveScene(previous);
                 if (Application.isPlaying) SceneManager.UnloadSceneAsync(scene);
-                else EditorSceneManager.CloseScene(scene, true);
+                else if (previous.IsValid()) EditorSceneManager.CloseScene(scene, true);
                 if (Application.isBatchMode) EditorApplication.Exit(success ? 0 : 1);
             }
         }

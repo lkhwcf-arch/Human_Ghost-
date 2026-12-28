@@ -30,7 +30,8 @@ namespace HumanGhost.Gameplay.Preview
         // [정수화 미적용 이유] 높이 던지기 착지 표시 위치(그림자·투사체 경로 입력)입니다. 투사체는 받는 즉시 정수로 바꿉니다.
         private Vector3 _lobTarget;
         private SpriteRenderer _lobShadow;
-        private static UnityEngine.Sprite _shadowSprite;
+        // 런타임에 만든 그림자 그림입니다. 이 드라이버가 처음 높이 던질 때 만들고 Dispose에서 텍스처와 함께 파괴합니다.
+        private UnityEngine.Sprite _shadowSprite;
         private const int _lobArc100 = 600;
         private const int _lobLandingMilliseconds = 100;
         // 높이 던지기 착지점(막손 아래 바닥)을 찾는 최대 아래 거리(tile_x100)입니다.
@@ -43,6 +44,8 @@ namespace HumanGhost.Gameplay.Preview
         private PreviewGroundFireView _fire;
         private bool _fireChecked;
         private bool _deathShown;
+        // 진행 오류를 이미 알렸는지입니다(조립자가 같은 오류를 프레임마다 기록하지 않게).
+        public bool FailureReported { get; set; }
         public bool NeedsStep => !_scope.IsDisposed && _runtime != null && _runtime.isActiveAndEnabled &&
             (!_monster.IsDead || !_deathShown || !_fireChecked || (_fire != null && _fire.IsActive) ||
             (_sprite != null && _sprite.color != Color.gray) || (_body != null && _body.color != Color.gray));
@@ -100,7 +103,7 @@ namespace HumanGhost.Gameplay.Preview
         private void ObserveTarget()
         {
             if (!CanEngageTarget())
-            { _monster.ClearTarget(); IsEngaged = false; _projectile?.Stop(); return; }
+            { _monster.ClearTarget(); IsEngaged = false; StopProjectile(); return; }
             IntegerPosition target = _player.Position, own = _runtime.Position;
             long offset = target.X - own.X;
             long height = FootHeightOffset();
@@ -171,7 +174,17 @@ namespace HumanGhost.Gameplay.Preview
             IsEngaged = false;
             ProjectileReleased = null;
             SubscriptionScope.Cleanup(_scope.Dispose, () => _projectile?.Destroy(), () => _fire?.Destroy(),
-                () => { if (_lobShadow != null) UnityEngine.Object.Destroy(_lobShadow.gameObject); });
+                () => { if (_lobShadow != null) UnityEngine.Object.Destroy(_lobShadow.gameObject); },
+                () =>
+                {
+                    UnityEngine.Sprite shadow = _shadowSprite;
+                    _shadowSprite = null;
+                    if (shadow == null) return;
+                    // 스프라이트를 파괴해도 텍스처는 남으므로 직접 만든 둘을 모두 파괴합니다.
+                    Texture2D texture = shadow.texture;
+                    UnityEngine.Object.Destroy(shadow);
+                    UnityEngine.Object.Destroy(texture);
+                });
         }
 
         // minimumX·maximumX는 보행 구간이 없을 때 쓰는 정수 이동 한계입니다(GameplayPreview의 tile_x100 Inspector 값).
@@ -273,8 +286,15 @@ namespace HumanGhost.Gameplay.Preview
         private void OnAttackWindowChanged(bool active)
         {
             if (active && CanEngageTarget() && _monster.CurrentPattern != null && _monster.CurrentPattern.IsProjectile) StartProjectile();
-            if (!active) _projectile?.Stop();
+            if (!active) StopProjectile();
             if (active) CheckMonsterHit();
+        }
+
+        // 투사체와 바닥 그림자는 항상 함께 끕니다. 비행 중 처치·노출되면 Step의 그림자 갱신까지 가지 않기 때문입니다.
+        private void StopProjectile()
+        {
+            _projectile?.Stop();
+            if (_lobShadow != null) _lobShadow.enabled = false;
         }
 
         // 뒤로 깡총(옹귀 1117): 물러설 쪽 RetreatDistance 안에 벽·보행 구간 끝·바닥 없음이 있으면 뛰지 않습니다.
@@ -336,7 +356,7 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         // 기존 원형 이펙트가 없어 런타임에 원 하나를 만듭니다(아트 공급 시 교체).
-        private static UnityEngine.Sprite ShadowSprite()
+        private UnityEngine.Sprite ShadowSprite()
         {
             if (_shadowSprite != null) return _shadowSprite;
             const int size = 32;

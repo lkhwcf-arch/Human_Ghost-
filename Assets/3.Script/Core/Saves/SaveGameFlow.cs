@@ -63,11 +63,11 @@ namespace HumanGhost.Gameplay
             return true;
         }
 
-        public Task<bool> NewGameAsync(SaveSnapshot initial, CancellationToken cancellation = default)
+        public Task<bool> NewGameAsync(SaveSnapshot initial, CancellationToken cancellation = default, int? chosenSlot = null)
         {
             if (initial == null) throw new ArgumentNullException(nameof(initial));
             SaveSnapshot snapshot = initial.WithSavePoints(Array.Empty<int>());
-            return RestoreAsync(snapshot, () => _session.NewGameAsync(snapshot), cancellation);
+            return RestoreAsync(snapshot, () => _session.NewGameAsync(snapshot, chosenSlot), cancellation);
         }
 
         public Task<bool> ContinueAsync(int? slot = null, CancellationToken cancellation = default)
@@ -87,6 +87,8 @@ namespace HumanGhost.Gameplay
 
         public Task<bool> SaveAutomaticAsync(int savePointId, bool repeat = false) => IsManualSaveOpen ? Task.FromResult(false) :
             CaptureAndSaveAsync(snapshot => _session.SaveAutomaticAsync(savePointId, snapshot, repeat));
+
+        public Task<bool> SaveProgressAsync() => IsManualSaveOpen ? Task.FromResult(false) : CaptureAndSaveAsync(_session.SaveProgressAsync);
 
         private async Task<bool> CaptureAndSaveAsync(Func<SaveSnapshot, Task<bool>> save, bool allowPaused = false)
         {

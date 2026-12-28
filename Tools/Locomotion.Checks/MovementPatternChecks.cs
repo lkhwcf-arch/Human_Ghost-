@@ -132,6 +132,8 @@ internal static class MovementPatternChecks
         bool rejected = false;
         try { carried.RestoreVitals(0, 1); } catch (System.ArgumentOutOfRangeException) { rejected = true; }
         check(rejected && carried.Health == 37, "HP 0은 이어받지 않음");
+        carried.RestoreVitals(carried.MaxHealth + 50, 9);
+        check(carried.Health == carried.MaxHealth && carried.HerbCount == 3, "최대치가 줄어든 저장은 현재 최대치로 맞춤");
 
         var healer = new PlayerActor(player, Attacks(), true, player.StaminaMax);
         check(!healer.TryUseHerb(), "약초 미연결이면 거부");

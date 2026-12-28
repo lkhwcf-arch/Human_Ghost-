@@ -106,7 +106,7 @@ namespace HumanGhost.Gameplay.Adapters
                     GameSaveContext owner = GameSaveContext.Current;
                     if (owner != null) { try { await owner.Session.PendingWrite; } catch { cancellation.ThrowIfCancellationRequested(); } }
                     cancellation.ThrowIfCancellationRequested();
-                    var store = owner?.Store ?? new JsonSaveStore(GameSaveContext.DirectoryPath("Saves/Demo"), 1);
+                    var store = owner?.Store ?? new JsonSaveStore(GameSaveContext.DirectoryPath("Saves/Demo"), 1, SaveSession.SlotCount);
                     await store.DeleteLatestAsync(cancellation);
                     _deletionCompleted = true;
                     if (ReferenceEquals(GameSaveContext.Current, owner))

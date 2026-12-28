@@ -25,16 +25,24 @@ namespace HumanGhost.Gameplay.Preview
         private bool _shrineCheckPending;
         private bool _shrineSaving;
         private bool _levelApplyPending, _upgradesApplyPending;
+        // 강화 구매·보스 처치를 현재 칸에 저장할 차례인지입니다. 맵 조립 때 비우고, 저장을 시작하거나 실패하면 끕니다.
+        private bool _progressSavePending;
         // Runtime은 연출 사건(UNIT_DEFEATED·UNIT_EXECUTED)의 위치에만 씁니다. 몬스터 수명은 스테이지가 소유합니다.
         private readonly System.Collections.Generic.Queue<(MonsterActor Actor, MonsterSpawnId Spawn, MonsterRuntime Runtime)> _pendingMonsterRewards =
             new System.Collections.Generic.Queue<(MonsterActor, MonsterSpawnId, MonsterRuntime)>();
-        private bool _grantingMonsterRewards, _monsterRewardsFailed;
+        private bool _grantingMonsterRewards;
+        // 서낭당 첫 접촉 자동 저장이 이 자리에서 실패했는지입니다. 반경을 벗어나면 풀립니다.
+        private bool _savePointFailed;
+        // 본 기록(안내·대사·연출·컷씬)을 현재 칸에 합쳐 쓸 차례인지, 쓰는 중인지, 실패해 다음 변경이나 다음 맵까지 멈췄는지입니다.
+        private bool _viewedSavePending, _viewedSaving, _viewedSaveFailed;
+        // 저장 준비·실패 동안의 게임 정지 소유자 표식입니다. 일시정지 메뉴·보스 전환이 서로 풀지 않게 합니다.
+        private readonly object _savePauseOwner = new object();
 
         private void ConnectProgress()
         {
             _progressScope?.Dispose();
-            _levelApplyPending = false; _upgradesApplyPending = false;
-            _pendingMonsterRewards.Clear(); _monsterRewardsFailed = false;
+            _levelApplyPending = false; _upgradesApplyPending = false; _progressSavePending = false;
+            _pendingMonsterRewards.Clear(); _savePointFailed = false;
             var scope = new SubscriptionScope();
             _progressScope = scope;
             PlayerRuntime player = _player;
@@ -46,7 +54,7 @@ namespace HumanGhost.Gameplay.Preview
             Action<int, int> leveledUp = (before, after) => applyLevel();
             scope.Add(() => rewards.LeveledUp -= leveledUp); rewards.LeveledUp += leveledUp;
             UpgradeSession upgrades = _progress.Upgrades;
-            Action effectsChanged = scope.Guard(() => _upgradesApplyPending = true);
+            Action effectsChanged = scope.Guard(() => { _upgradesApplyPending = true; _progressSavePending = true; });
             scope.Add(() => upgrades.EffectsChanged -= effectsChanged); upgrades.EffectsChanged += effectsChanged;
             Action<int, int> currency = (id, balance) =>
             {
@@ -55,6 +63,11 @@ namespace HumanGhost.Gameplay.Preview
             scope.Add(() => rewards.Wallet.Changed -= currency); rewards.Wallet.Changed += currency;
             Action skillChanged = scope.Guard(() => QueueFirstNotice(SkillFirstNotice()));
             scope.Add(() => _actor.DisplayChanged -= skillChanged); _actor.DisplayChanged += skillChanged;
+            GameProgressState progress = _progress;
+            Action viewed = scope.Guard(() => { _viewedSavePending = true; _viewedSaveFailed = false; });
+            scope.Add(() => progress.ViewedHistoryChanged -= viewed); progress.ViewedHistoryChanged += viewed;
+            // 사망 연출처럼 맵이 바뀌기 직전에 본 기록은 이전 맵이 쓰지 못했을 수 있어 한 번 확인합니다. 새 기록이 없으면 파일을 쓰지 않습니다.
+            _viewedSavePending = true; _viewedSaveFailed = false;
             if (_stage == null) return;
             foreach (var pair in _stage.MonsterIds)
             {
@@ -72,13 +85,14 @@ namespace HumanGhost.Gameplay.Preview
 
         private void FlushMonsterRewards()
         {
-            if (_grantingMonsterRewards || _monsterRewardsFailed) return;
+            if (_grantingMonsterRewards) return;
             _grantingMonsterRewards = true;
             try
             {
                 while (_pendingMonsterRewards.Count > 0)
                 {
-                    var pending = _pendingMonsterRewards.Peek();
+                    // 먼저 꺼냅니다. 실패한 몬스터만 처치 기록 없이 남고(다시 들어오면 재등장) 다른 보상·저장은 계속합니다.
+                    var pending = _pendingMonsterRewards.Dequeue();
                     try
                     {
                         bool granting = !_progress.HasDefeatedMonster(pending.Spawn);
@@ -88,13 +102,14 @@ namespace HumanGhost.Gameplay.Preview
                         // 보상·처치 기록이 확정된 뒤 연출 사건을 보냅니다(연출이 없어도 결과는 같음).
                         if (granting) SendMonsterDefeatPresentation(pending.Actor, pending.Runtime);
                     }
-                    finally
+                    catch (Exception error)
                     {
-                        if (_progress.HasDefeatedMonster(pending.Spawn)) _pendingMonsterRewards.Dequeue();
+                        // 경험치가 확정된 뒤 알림 소비자가 실패하면 LeveledUp이 빠질 수 있어 여기서도 레벨 반영을 예약합니다. 같은 레벨이면 ApplyLevel이 무시합니다.
+                        _levelApplyPending = true;
+                        Debug.LogException(new InvalidOperationException($"몬스터 {pending.Actor.Definition.ID}의 처치 보상 처리에 실패했습니다. 보상 데이터를 확인해 주세요.", error), this);
                     }
                 }
             }
-            catch { _monsterRewardsFailed = true; throw; }
             finally { _grantingMonsterRewards = false; }
         }
 
@@ -112,6 +127,50 @@ namespace HumanGhost.Gameplay.Preview
                 _upgradesApplyPending = false;
                 _actor.ApplyUpgrades(_progress.Upgrades);
             }
+        }
+
+        // 강화를 사거나 보스를 처치하면 바로 저장합니다. 저장하지 않으면 사망할 때 산 강화와 보스 처치가 함께 되돌아갑니다.
+        // 다른 저장 중이면 다음 프레임에 이어 합니다. 보스와 함께 죽었으면 저장하지 않습니다. 실패하면 다음 저장이 함께 기록합니다.
+        private async void StepProgressSave()
+        {
+            if (!_progressSavePending || _shrineSaving || _leaving || _actor == null || _actor.IsDead
+                || _saveFlow == null || !_saveFlow.IsPlayable || _saveFlow.IsBusy) return;
+            var lifetime = _saveLifetime;
+            _shrineSaving = true; _progressSavePending = false;
+            try
+            {
+                bool saved = await _saveFlow.SaveProgressAsync();
+                if (this != null && ReferenceEquals(lifetime, _saveLifetime) && !saved) _progressSavePending = true;
+            }
+            catch (Exception error)
+            {
+                if (this != null && ReferenceEquals(lifetime, _saveLifetime))
+                    Debug.LogException(new InvalidOperationException("강화 구매·보스 처치 저장에 실패했습니다. 기존 저장 파일은 유지합니다.", error), this);
+            }
+            finally { if (this != null && ReferenceEquals(lifetime, _saveLifetime)) _shrineSaving = false; }
+        }
+
+        // 본 기록만 현재 칸에 합칩니다. 저장 위치·체력·재화·시각은 바꾸지 않습니다. 다른 저장 중이면 다음 프레임에 이어 합니다.
+        private async void StepViewedHistory()
+        {
+            SaveSession session = _saveSession;
+            if (!_viewedSavePending || _viewedSaving || _viewedSaveFailed || session == null || !session.CurrentSlot.HasValue
+                // 맵 진입을 마친 뒤에만 씁니다. 진입 준비와 겹치면 저장 중으로 보여 진입이 거부됩니다.
+                || _saveFlow == null || !_saveFlow.IsPlayable || _saveFlow.IsBusy) return;
+            var lifetime = _saveLifetime;
+            _viewedSaving = true; _viewedSavePending = false;
+            try
+            {
+                bool saved = await session.SaveViewedHistoryAsync(_progress.ViewedNotices, _progress.ViewedDialogues, _progress.ViewedPresentations, _progress.ViewedCutscenes);
+                if (this != null && ReferenceEquals(lifetime, _saveLifetime) && !saved) _viewedSavePending = true;
+            }
+            catch (Exception error)
+            {
+                if (this == null || !ReferenceEquals(lifetime, _saveLifetime)) return;
+                _viewedSavePending = true; _viewedSaveFailed = true;
+                Debug.LogException(new InvalidOperationException("본 안내·대사·연출·컷씬 기록 저장에 실패했습니다. 기존 진행 기록은 유지합니다.", error), this);
+            }
+            finally { if (this != null && ReferenceEquals(lifetime, _saveLifetime)) _viewedSaving = false; }
         }
 
         private void ImportEntryProgress()
@@ -147,7 +206,7 @@ namespace HumanGhost.Gameplay.Preview
                 GameSaveContext context = GameSaveContext.Current;
                 if (context == null)
                 {
-                    var store = new JsonSaveStore(GameSaveContext.DirectoryPath("Saves/Demo"), 1);
+                    var store = new JsonSaveStore(GameSaveContext.DirectoryPath("Saves/Demo"), 1, SaveSession.SlotCount);
                     var records = await store.ReadAsync();
                     cancellation.ThrowIfCancellationRequested();
                     RequireSaveRuntime();
@@ -169,7 +228,7 @@ namespace HumanGhost.Gameplay.Preview
                 RequireSaveRuntime();
                 _saveFlow = new SaveGameFlow(context.Session, this);
                 bool ready = context.EntryPending
-                    ? context.Entry == null ? await _saveFlow.NewGameAsync(Capture(), cancellation)
+                    ? context.Entry == null ? await _saveFlow.NewGameAsync(Capture(), cancellation, context.NewGameSlot)
                         : await _saveFlow.ContinueAsync(context.Entry.Slot, cancellation)
                     : _saveFlow.ResumePrepared();
                 cancellation.ThrowIfCancellationRequested();
@@ -238,6 +297,7 @@ namespace HumanGhost.Gameplay.Preview
             }
             catch (Exception error)
             {
+                if (this != null && ReferenceEquals(lifetime, _saveLifetime) && !rest) _savePointFailed = true;
                 if (this != null && isActiveAndEnabled && ReferenceEquals(lifetime, _saveLifetime))
                     Debug.LogException(new InvalidOperationException(ReferenceEquals(previous, session.CurrentSnapshot)
                         ? "자동 저장에 실패했습니다. 기존 저장 파일은 유지합니다."
@@ -254,7 +314,6 @@ namespace HumanGhost.Gameplay.Preview
             RequireSaveRuntime();
             FlushMonsterRewards();
             ApplyPendingProgress();
-            if (_monsterRewardsFailed) throw new InvalidOperationException("보상 처리 실패 상태에서는 저장하지 않습니다. 기존 저장은 유지합니다.");
             if (_actor.IsDead) throw new InvalidOperationException("사망 상태에서는 현재 위치를 저장할 수 없습니다.");
             return new SaveSnapshot(_stageId, _progress.ShrineId,
                 IntegerPosition.ToData(_player.Position.X),
@@ -262,7 +321,8 @@ namespace HumanGhost.Gameplay.Preview
                 _actor.Health, _actor.HerbCount,
                 _progress.Progress.GetCleared(),
                 _progress.ActiveShrines, _progress.OpenedGates, _progress.ViewedCutscenes, Array.Empty<int>(),
-                _progress.DefeatedMonsters, _progress.Rewards.Capture(), _progress.Upgrades.Capture(), _progress.Galimgil.Capture(), _progress.Executions.Capture(), _progress.ViewedNotices);
+                _progress.DefeatedMonsters, _progress.Rewards.Capture(), _progress.Upgrades.Capture(), _progress.Galimgil.Capture(), _progress.Executions.Capture(),
+                _progress.ViewedNotices, _progress.ViewedDialogues, _progress.ViewedPresentations);
         }
         public Task PrepareAsync(SaveSnapshot snapshot, CancellationToken cancellation)
         {
@@ -283,7 +343,7 @@ namespace HumanGhost.Gameplay.Preview
             RequireSaveRuntime();
             if (playable) ConnectTelemetry();
             _saveLocked = !playable;
-            if (_speed != null) _speed.State.SetPaused(!playable);
+            if (_speed != null) _speed.State.SetPauseOwner(_savePauseOwner, !playable);
             SetGameInputLocked(!playable);
             foreach (var arrival in _galimgilArrivals) if (arrival != null) arrival.SetReady(playable);
         }
@@ -305,12 +365,13 @@ namespace HumanGhost.Gameplay.Preview
                 DisconnectFirstNotices, DisconnectTelemetry, DisconnectGalimgilArrivals, DisconnectShrine,
                 () => _pendingMonsterRewards.Clear(),
                 () => { if (_savePoint != null) _savePoint.GetComponent<ShrineInteract>().Connect(null); },
-                () => { _shrineCheckPending = false; _shrineSaving = false; },
+                () => { _shrineCheckPending = false; _shrineSaving = false; _savePointFailed = false; },
+                () => { _viewedSavePending = false; _viewedSaving = false; _viewedSaveFailed = false; },
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 () => { var host = _manualSaveHost; _manualSaveHost = null; if (host != null) host.Disconnect(_saveFlow); },
                 () => { var root = _manualSaveRoot; _manualSaveRoot = null; if (root != null) Destroy(root); },
 #endif
-                () => { if (_saveLocked && _speed != null) _speed.State.SetPaused(false); },
+                () => { if (_speed != null) _speed.State.SetPauseOwner(_savePauseOwner, false); },
                 () => { _saveLocked = false; _saveFlow = null; _saveSession = null; });
         }
     }

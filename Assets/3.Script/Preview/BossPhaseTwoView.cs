@@ -58,6 +58,10 @@ namespace HumanGhost.Gameplay.Preview
         private Vector3 _rigPosition, _rigScale;
         private SpriteRenderer[] _parts;
         private RigBindPose _bind;
+        // 마지막으로 샘플링한 클립과 시각입니다. 리그가 꺼지면 비워 다시 켜질 때 자세를 새로 만듭니다.
+        private AnimationClip _sampledClip;
+        // [정수화 미적용 이유] SampleAnimation에 마지막으로 넘긴 초(표시 캐시)입니다. 판정에 쓰지 않습니다.
+        private float _sampledTime;
         private int _health = -1;
         private int _hitFlashMilliseconds;
         private MaterialPropertyBlock _properties;
@@ -120,7 +124,7 @@ namespace HumanGhost.Gameplay.Preview
             _properties.SetFloat("_AuraStrength", actor.IsDead ? 0f : .18f);
             _hitFlashMilliseconds = System.Math.Max(0, _hitFlashMilliseconds - _elapsedMilliseconds);
             // 두 페이즈에 같은 공격 예고를 적용합니다.
-            if (!_rig.activeSelf) { _dust.enabled = false; _walkFrame = -1; DrawWarning(combat); return; }
+            if (!_rig.activeSelf) { _dust.enabled = false; _walkFrame = -1; _sampledClip = null; DrawWarning(combat); return; }
             _idleMilliseconds = checked(_idleMilliseconds + _elapsedMilliseconds);
             _loopMilliseconds = checked(_loopMilliseconds + _loopClock.AdvanceFrame(Time.deltaTime * _loopRate / 10000d));
             long x = _boss.Position.X;
@@ -165,10 +169,15 @@ namespace HumanGhost.Gameplay.Preview
                 }
             }
             else { _slumpMilliseconds = 0; _impactPattern = null; _impactHit = -1; }
-            _bind.Restore();
             float sample = Frame(clip.isLooping ? Mathf.Repeat(time, clip.length) : Mathf.Min(time, clip.length), _framesPerSecond);
             UpdateWalkStep(clip == _walk ? Mathf.RoundToInt(sample * _framesPerSecond) : -1);
-            clip.SampleAnimation(_rig, sample);
+            // 10fps로 끊은 같은 프레임이면 뼈 자세가 같습니다. 위치·크기·색은 아래에서 매 프레임 갱신합니다.
+            if (clip != _sampledClip || sample != _sampledTime)
+            {
+                _bind.Restore();
+                clip.SampleAnimation(_rig, sample);
+                _sampledClip = clip; _sampledTime = sample;
+            }
             var position = _rigPosition;
             if (combat.IsAirborne)
             {

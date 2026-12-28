@@ -48,7 +48,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw '엔진 모듈 참조 컴파일에 실패했습니다.' }
         # Unity 의존성을 실행하지 않고 DLL 메타데이터로 테스트 전용 코드의 포함 여부를 확인합니다.
         $includeTests = $env:DefineConstants -match 'UNITY_EDITOR|DEVELOPMENT_BUILD'
-        $testTypes = @('ManualSaveHost', 'DemoResetHost', 'TitleSaveSelection', 'SaveSlotScreen', 'DataLoadViewer', 'EditorTestInstaller')
+        $testTypes = @('ManualSaveHost', 'DemoResetHost', 'DataLoadViewer', 'EditorTestInstaller')
         $testMethods = @('StepBossTests', 'CaptureFeedbackQa', 'CloseBossTests', 'DrawAggroTests', 'ClearAggroTests', 'RunAggroTest')
         # 시험 메서드는 조립자(GameplayPreview)와 개발 시험 설치자(EditorTestInstaller) 어느 쪽에도 출시 빌드에 남으면 안 됩니다.
         $testMethodOwners = @('GameplayPreview', 'EditorTestInstaller')

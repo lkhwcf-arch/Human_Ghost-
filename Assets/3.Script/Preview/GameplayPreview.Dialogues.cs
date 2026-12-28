@@ -33,7 +33,7 @@ namespace HumanGhost.Gameplay.Preview
             {
                 if (_speed == null && paused) throw new InvalidOperationException("대화 정지에 사용할 공통 게임 속도를 연결해 주세요.");
                 if (_speed != null) _speed.State.SetPauseOwner(this, paused);
-            }, error => { _dialogueFailed = true; ReportCutsceneError(error); });
+            }, error => { _dialogueFailed = true; ReportCutsceneError(error); }, _progress);
             if (_stage != null)
             {
                 var layout = new NpcNameLayout(_npcNameGapUnits, _npcNameScaleRatio, _npcPromptGapUnits, _worldUnitsPerTile);
@@ -62,7 +62,7 @@ namespace HumanGhost.Gameplay.Preview
         private void QueueDialogue(string trigger, int target)
         {
             // 전환 대사는 포효와 무적을 소유한 StepBossPhase 한 곳에서만 실행합니다.
-            if (trigger == "BOSS_STATE_ENTER" && _bossPhaseDialogue != null && target == _bossPhaseDialogue.TriggerTargetID) return;
+            if (trigger == "BOSS_STATE_ENTER" && _bossPhaseDialogues.ContainsKey(target)) return;
             foreach (Dialogue row in _catalog.GetTable<Dialogue>().All)
                 if (row.TriggerType == trigger && row.TriggerTargetID == target && _queuedDialogues.Add(row.ID)) _dialogueQueue.Enqueue(row.ID);
         }

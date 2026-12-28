@@ -54,10 +54,6 @@ internal static class RewardChecks
         actor.ConfigureHerbs(10, 0, 3);
         actor.RestoreVitals(actor.MaxHealth, 3);
         check(actor.Health == actor.MaxHealth && definition.HP == health, "강화된 최대 체력 복원과 원본 정의 보존");
-        rewards.Restore(new RewardSnapshot(400, new Dictionary<int, int> { [1] = 101, [2] = 3 }));
-        progress.RestartAfterDeath(null, TestDefinitions.Stages());
-        check(rewards.Wallet.GetBalance(1) == 51 && rewards.Wallet.GetBalance(2) == 2
-            && rewards.CurrentLevel.Level == 5 && rewards.LevelExperience == 0, "사망 재화 손실은 버림하고 레벨은 유지");
         var stats = new[] { "Crit", "Dodge", "AttackSpeed", "StaminaRegen", "ParryStamina" }
             .Select(key => new ShrineStatDefinition(key, 1, "검사", true, 4,
                 Enumerable.Range(1, 4).Select(step => new KeyValuePair<int, int>(step,
@@ -79,6 +75,39 @@ internal static class RewardChecks
         session.Restore(upgradeSave);
         check(session.ShrineLevel == 2 && session.GetShrineValue("Crit") == 5
             && session.GetTableValue("HERB_CHARGES") == 1, "강화 저장 사본으로 레벨·단계·효과 복원");
+        // 사망: 저장 뒤의 진행은 위치·레벨·재화·강화·관문·클리어·처치까지 모두 되돌아가고, 이미 본 기록만 남습니다.
+        var deathProgress = new GameProgressState();
+        var deathRewards = new MonsterRewards(new[] { new Currency(1, 1, 5000, true), new Currency(2, 2, 5000, true) },
+            new[] { new MonsterReward(3101, 3001, 120, 3, 2) }, levels);
+        var deathUpgrades = new UpgradeSession(deathRewards.Wallet, shrine, upgrades);
+        deathProgress.ConnectRewards(deathRewards); deathProgress.ConnectUpgrades(deathUpgrades);
+        deathRewards.Restore(new RewardSnapshot(120, new Dictionary<int, int> { [1] = 11, [2] = 2 }));
+        check(deathUpgrades.BuyShrine("Crit") == UpgradePurchaseResult.Purchased && deathRewards.Wallet.GetBalance(1) == 10, "저장 전 강화 구매");
+        var deathSave = new SaveSnapshot(8007, 8007, 125, -250, 70, 2, new[] { 8005 }, new[] { 8007 }, new[] { 8101 },
+            Array.Empty<int>(), Array.Empty<int>(), new[] { spawn }, deathRewards.Capture(), deathUpgrades.Capture());
+        var deathSession = new SaveSession(SaveBuildMode.Demo, 1, new SaveTestStore(), () => 1000, Array.Empty<SaveRecord>());
+        check(deathSession.NewGameAsync(deathSave, 2).GetAwaiter().GetResult(), "사망 검사용 저장");
+        deathProgress.Restore(deathSave);
+        bool farmed = true;
+        for (int i = 0; i < 3; i++)
+        {
+            deathProgress.Travel(8004, "Boss_Entrance", 5, 0);
+            farmed &= deathRewards.TryGrant(second, 3001, deathProgress) && deathRewards.Experience == 240 && deathRewards.Wallet.GetBalance(1) == 13
+                && deathUpgrades.BuyShrine("Dodge") == UpgradePurchaseResult.Purchased;
+            deathProgress.OpenGate(8102); deathProgress.MarkBossDefeated(8004); deathProgress.ActivateShrine(8003); deathProgress.MarkDialogueViewed(24002);
+            deathProgress.Restore(deathSession.GetRestartRecord(deathProgress).Snapshot);
+        }
+        check(farmed && deathRewards.Experience == 120 && deathRewards.CurrentLevel.Level == 3 && deathRewards.Wallet.GetBalance(1) == 10 && deathRewards.Wallet.GetBalance(2) == 2,
+            "사망을 반복해도 경험치·레벨·혼·엽전이 쌓이지 않음");
+        check(deathUpgrades.ShrineLevel == 2 && deathUpgrades.GetShrineStep("Dodge") == 0 && deathUpgrades.GetShrineStep("Crit") == 1, "저장하지 못한 강화는 재화와 함께 되돌아가 공짜로 남지 않음");
+        check(deathProgress.CurrentStage == 8007 && deathProgress.ShrineId == 8007 && deathProgress.ArrivalAnchor == null && deathProgress.CarriedHealth == null,
+            "사망하면 저장한 맵으로 돌아가고 이동 중이던 상태는 버림");
+        check(!deathProgress.HasOpenedGate(8102) && deathProgress.HasOpenedGate(8101) && !deathProgress.HasDefeatedBoss(8004) && deathProgress.Progress.IsCleared(8005)
+            && !deathProgress.HasActiveShrine(8003) && !deathProgress.HasDefeatedMonster(second) && deathProgress.HasDefeatedMonster(spawn),
+            "관문·클리어·서낭당·처치도 저장 시점으로 복원");
+        SaveRecord restart = deathSession.GetRestartRecord(deathProgress);
+        check(deathProgress.HasViewedDialogue(24002) && restart.Slot == 2 && restart.Snapshot.PositionX == 125 && restart.Snapshot.Hp == 70
+            && !deathSession.CurrentSnapshot.ViewedDialogues.Contains(24002), "이미 본 대사는 유지하고 현재 칸의 저장 위치·체력을 사용하며 저장 기록은 바꾸지 않음");
         CurrencyWallet sharedWallet = rewards.Wallet;
         rewards.Restore(new RewardSnapshot(400, new Dictionary<int, int> { [1] = 100, [2] = 100 }));
         check(ReferenceEquals(sharedWallet, rewards.Wallet) && session.BuyShrine("Dodge") == UpgradePurchaseResult.Purchased

@@ -27,14 +27,36 @@ namespace HumanGhost.Gameplay.Preview
         private readonly float _flatFloorY;
         private readonly Vector2 _halfSize;
         private readonly Transform _dropThroughRoot;
-        private readonly RaycastHit2D[] _hits = new RaycastHit2D[16];
+        // 조회 결과 버퍼입니다. 이 객체가 소유하고 가득 찼을 때만 두 배로 늘려 계속 재사용합니다(평소 프레임 할당 없음).
+        private const int _maxHits = 256;
+        private RaycastHit2D[] _hits = new RaycastHit2D[16];
         private ContactFilter2D _filter;
         // 파생 조회가 같은 형상·필터·버퍼를 재사용합니다(조회마다 할당하지 않음).
         protected bool UsesColliders => _useColliders;
         // [정수화 미적용 이유] Unity Physics2D 어댑터의 조회 여유·평지 높이·충돌 상자 크기입니다(클래스 주석 참고). 플레이어 충돌 상자·이동은 float Physics2D 계약(비탈 보류, 2026-11-17)을 유지하므로 이 경계에서 실수로 둡니다.
         protected Vector2 HalfSize => _halfSize;
-        protected ContactFilter2D Filter => _filter;
+        // CastBox·CastRay가 버퍼를 늘릴 수 있으므로 조회한 뒤에 읽습니다.
         protected RaycastHit2D[] Hits => _hits;
+
+        // 결과가 버퍼를 가득 채우면 벽·바닥이 빠졌을 수 있으므로 늘려서 다시 조회합니다.
+        protected int CastBox(Vector2 center, Vector2 size, Vector2 direction, float distance)
+        {
+            int count;
+            while ((count = Physics2D.BoxCast(center, size, 0f, direction, _filter, _hits, distance)) == _hits.Length && GrowHits()) { }
+            return count;
+        }
+        protected int CastRay(Vector2 origin, Vector2 direction, float distance)
+        {
+            int count;
+            while ((count = Physics2D.Raycast(origin, direction, _filter, _hits, distance)) == _hits.Length && GrowHits()) { }
+            return count;
+        }
+        private bool GrowHits()
+        {
+            if (_hits.Length >= _maxHits) return false;
+            _hits = new RaycastHit2D[_hits.Length * 2];
+            return true;
+        }
 
         public PreviewCollision(bool useColliders, float flatFloorY, Vector2 halfSize, Transform dropThroughRoot = null)
         {
@@ -48,7 +70,7 @@ namespace HumanGhost.Gameplay.Preview
             if (!_useColliders || delta == 0f) return delta;
             float direction = Mathf.Sign(delta);
             GetWallBox(position, out Vector2 boxCenter, out Vector2 size);
-            int count = Physics2D.BoxCast(boxCenter, size, 0f, new Vector2(direction, 0f), _filter, _hits, Mathf.Abs(delta) + Skin);
+            int count = CastBox(boxCenter, size, new Vector2(direction, 0f), Mathf.Abs(delta) + Skin);
             float allowed = Mathf.Abs(delta);
             for (int i = 0; i < count; i++)
             {
@@ -76,7 +98,7 @@ namespace HumanGhost.Gameplay.Preview
             hitCeiling = false;
             if (!_useColliders) return delta;
             var size = new Vector2(_halfSize.x * 2f - Skin * 4f, _halfSize.y * 2f);
-            int count = Physics2D.BoxCast(position, size, 0f, Vector2.up, _filter, _hits, delta + Skin);
+            int count = CastBox(position, size, Vector2.up, delta + Skin);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit2D hit = _hits[i];
@@ -88,11 +110,13 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         private Collider2D _ignoredPlatform;
+        // 무시 중인 발판의 윗면보다 발이 한 번이라도 내려갔는지입니다.
+        private bool _belowIgnoredPlatform;
         public bool TryBeginDrop(Vector3 position)
         {
             if (!_useColliders) return false;
             var size = new Vector2(_halfSize.x * 2f - Skin * 4f, _halfSize.y * 2f);
-            int count = Physics2D.BoxCast(position, size, 0f, Vector2.down, _filter, _hits, _dropSupportProbe);
+            int count = CastBox(position, size, Vector2.down, _dropSupportProbe);
             Collider2D support = null;
             float nearest = float.MaxValue;
             for (int i = 0; i < count; i++)
@@ -104,6 +128,7 @@ namespace HumanGhost.Gameplay.Preview
             }
             if (!CanDropThrough(support)) return false;
             _ignoredPlatform = support;
+            _belowIgnoredPlatform = false;
             return true;
         }
 
@@ -160,10 +185,16 @@ namespace HumanGhost.Gameplay.Preview
             }
             bool found = false;
             float feet = position.y - _halfSize.y;
-            if (_ignoredPlatform != null && position.y + _halfSize.y < _ignoredPlatform.bounds.min.y - Skin)
-                _ignoredPlatform = null;
+            if (_ignoredPlatform != null)
+            {
+                // 몸이 발판을 완전히 빠져나갔거나, 내려가다 발이 다시 윗면 위로 올라왔으면(사다리·턱·낮은 아래층) 무시를 끝냅니다.
+                Bounds ignored = _ignoredPlatform.bounds;
+                if (feet < ignored.max.y - Skin) _belowIgnoredPlatform = true;
+                else if (_belowIgnoredPlatform) _ignoredPlatform = null;
+                if (position.y + _halfSize.y < ignored.min.y - Skin) _ignoredPlatform = null;
+            }
             var size = new Vector2(_halfSize.x * 2f - Skin * 4f, _halfSize.y * 2f);
-            int count = Physics2D.BoxCast(position, size, 0f, Vector2.down, _filter, _hits, distance + Skin);
+            int count = CastBox(position, size, Vector2.down, distance + Skin);
             for (int i = 0; i < count; i++)
             {
                 RaycastHit2D hit = _hits[i];
@@ -306,10 +337,10 @@ namespace HumanGhost.Gameplay.Preview
             {
                 // 경로 길이는 정수 제곱근으로 구합니다. Physics2D BoxCast 호출 줄에서만 월드 좌표로 바꿉니다(방향은 Unity가 정규화).
                 long length = checked(IntegerDistance.Sqrt(checked(run * run + observed * observed)) + _skin);
+                int count = CastBox(new Vector2(ToWorld(x), ToWorld(checked(current + band + bodyHeight / 2))),
+                    new Vector2(ToWorld(_halfWidth * 2), ToWorld(bodyHeight - _skin)),
+                    new Vector2(ToWorld(run), ToWorld(observed)), ToWorld(length));
                 RaycastHit2D[] hits = Hits;
-                int count = Physics2D.BoxCast(new Vector2(ToWorld(x), ToWorld(checked(current + band + bodyHeight / 2))),
-                    new Vector2(ToWorld(_halfWidth * 2), ToWorld(bodyHeight - _skin)), 0f,
-                    new Vector2(ToWorld(run), ToWorld(observed)), Filter, hits, ToWorld(length));
                 for (int i = 0; i < count; i++)
                     if (!hits[i].collider.usedByEffector) return false;
             }
@@ -327,8 +358,8 @@ namespace HumanGhost.Gameplay.Preview
         private bool FindFootSurface(long x, long top, long distance, out long surface, out Collider2D floor, out bool startInside)
         {
             surface = top; floor = null; startInside = false;
+            int count = CastRay(new Vector2(ToWorld(x), ToWorld(top)), Vector2.down, ToWorld(distance));
             RaycastHit2D[] hits = Hits;
-            int count = Physics2D.Raycast(new Vector2(ToWorld(x), ToWorld(top)), Vector2.down, Filter, hits, ToWorld(distance));
             long nearest = long.MaxValue;
             for (int i = 0; i < count; i++)
             {

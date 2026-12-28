@@ -18,6 +18,8 @@ namespace HumanGhost.Gameplay.Presentation
         private const int _appearMs = 300;
         // 새 씬 준비가 끝난 뒤 화면을 걷기 전 기다리는 시간(ms)입니다. 맵·발판 충돌체와 오브젝트가 물리 단계에 모두 올라온 뒤 보이게 합니다(모든 맵 공통).
         private const int _settleMs = 400;
+        // 씬이 켜진 뒤 게임 준비 완료 통지를 기다리는 한계입니다. 통지가 오지 않으면 실패로 처리하고 복귀 씬으로 돌아갑니다.
+        private const int _readyTimeoutMs = 30000;
         private const int _oneLineHeight = 96;
         private const int _twoLineHeight = 141;
         private static int _previousTipId;
@@ -31,6 +33,8 @@ namespace HumanGhost.Gameplay.Presentation
         [SerializeField] private RectTransform _seal = null;
         private AsyncOperation _load;
         private Task<bool> _ready;
+        private int _readyWaitMs;
+        private string _fallbackScene;
         private bool _begun;
         private bool _fadeOnly;
         private string _sceneName;
@@ -44,9 +48,10 @@ namespace HumanGhost.Gameplay.Presentation
 
         // covered=true는 앞 화면(예: 새 게임 인트로)이 사라지는 프레임에 바로 덮어 아래 화면이 비치지 않게 합니다.
         // 나타나기(_appearMs) 단계를 건너뛰고 불투명하게 시작합니다. 기본값은 기존의 서서히 나타나기입니다.
-        public void Begin(string sceneName, IReadOnlyDataCatalog data, Task<bool> ready = null, bool covered = false)
+        // fallbackScene: 준비 완료 통지가 끝내 오지 않을 때 돌아갈 씬입니다(보통 타이틀).
+        public void Begin(string sceneName, IReadOnlyDataCatalog data, Task<bool> ready = null, bool covered = false, string fallbackScene = null)
         {
-            _ready = ready; BeginInternal(sceneName, data, false);
+            _ready = ready; _fallbackScene = fallbackScene; BeginInternal(sceneName, data, false);
             if (!covered) return;
             _group.alpha = 1f;
             _phase = 1;
@@ -132,7 +137,8 @@ namespace HumanGhost.Gameplay.Presentation
             if (!_begun) return;
             try
             {
-                _elapsed += Math.Min(_clock.AdvanceFrame(Time.unscaledDeltaTime), int.MaxValue - _elapsed);
+                int milliseconds = _clock.AdvanceFrame(Time.unscaledDeltaTime);
+                _elapsed += Math.Min(milliseconds, int.MaxValue - _elapsed);
                 if (!_fadeOnly) _seal.Rotate(0f, 0f, -240f * Time.unscaledDeltaTime);
                 if (_phase == 0)
                 {
@@ -167,7 +173,13 @@ namespace HumanGhost.Gameplay.Presentation
                     if (!_load.isDone) return;
                     if (_ready != null)
                     {
-                        if (!_ready.IsCompleted) return;
+                        if (!_ready.IsCompleted)
+                        {
+                            _readyWaitMs += Math.Min(milliseconds, _readyTimeoutMs - _readyWaitMs);
+                            if (_readyWaitMs < _readyTimeoutMs) return;
+                            if (!string.IsNullOrEmpty(_fallbackScene)) SceneManager.LoadScene(_fallbackScene);
+                            throw new TimeoutException("이동한 공간의 준비 완료 통지를 받지 못했습니다: " + _sceneName);
+                        }
                         if (_ready.IsCanceled || _ready.IsFaulted || !_ready.Result)
                             throw new InvalidOperationException("이동한 공간의 게임 상태 준비·복원이 완료되지 않았습니다.");
                     }

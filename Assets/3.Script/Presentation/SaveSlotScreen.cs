@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,7 +7,7 @@ using UnityEngine.UI;
 
 namespace HumanGhost.Gameplay.Presentation
 {
-    // 타이틀 조회와 수동 저장이 공유하는 표시·선택 창입니다. 파일과 저장 규칙은 소유하지 않습니다.
+    // 타이틀의 기록 선택과 시험용 수동 저장이 공유하는 표시·선택 창입니다. 파일과 저장 규칙은 소유하지 않습니다.
     public sealed class SaveSlotScreen : MonoBehaviour
     {
         [Serializable]
@@ -151,4 +150,3 @@ namespace HumanGhost.Gameplay.Presentation
         }
     }
 }
-#endif

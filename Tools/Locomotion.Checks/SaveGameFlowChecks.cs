@@ -16,7 +16,7 @@ internal static class SaveGameFlowChecks
         var runtime = new TestRuntime(snapshot);
         var store = new SaveTestStore();
         var session = new SaveSession(SaveBuildMode.Demo, 1, store, () => 2000,
-            new[] { new SaveRecord(1, 7, 1000, snapshot) });
+            new[] { new SaveRecord(1, 3, 1000, snapshot) });
         var flow = new SaveGameFlow(session, runtime);
         check(!flow.ResumePrepared(), "현재 슬롯 없이 맵 이동 재개 거부" );
         int ready = 0;
@@ -24,12 +24,12 @@ internal static class SaveGameFlowChecks
         check(!await flow.SaveManualAsync(1, false) && runtime.Captures == 0, "복원 준비 전에는 상태 수집과 저장을 실행하지 않음");
         check(!await flow.ContinueAsync(2) && runtime.Order.Count == 0, "없는 슬롯은 맵 준비 요청 없이 거부");
         runtime.Pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<bool> loading = flow.ContinueAsync(7);
+        Task<bool> loading = flow.ContinueAsync(3);
         check(flow.IsBusy && !flow.IsPlayable && session.CurrentSlot == null
             && runtime.Order.SequenceEqual(new[] { "진행 차단", "준비" }), "준비 완료 전에 상태 적용과 현재 슬롯 확정을 하지 않음");
         check(!await flow.NewGameAsync(snapshot) && !await flow.SaveAutomaticAsync(9002), "복원 중 새 게임과 저장 중복 실행 거부");
         runtime.Pending.SetResult(true);
-        check(await loading && flow.IsPlayable && runtime.Playable && session.CurrentSlot == 7 && ready == 1,
+        check(await loading && flow.IsPlayable && runtime.Playable && session.CurrentSlot == 3 && ready == 1,
             "준비·적용 후 선택 슬롯 확정과 게임 진행 허용");
         check(runtime.Order.SequenceEqual(new[] { "진행 차단", "준비", "적용", "진행 허용" })
             && ReferenceEquals(runtime.Applied, snapshot), "맵 없이도 상태 사본과 복원 순서를 검사 가능");
@@ -37,39 +37,40 @@ internal static class SaveGameFlowChecks
         var nextRuntime = new TestRuntime(snapshot);
         var nextFlow = new SaveGameFlow(session, nextRuntime);
         check(nextFlow.ResumePrepared() && nextFlow.IsPlayable && nextRuntime.Applies == 0
-            && nextRuntime.Captures == 0 && session.CurrentSlot == 7,
+            && nextRuntime.Captures == 0 && session.CurrentSlot == 3,
             "일반 맵 이동은 마지막 저장 위치를 재적용하거나 새 기록을 쓰지 않음");
         check(session.PendingWrite.IsCompleted, "저장 전에는 대기할 파일 기록 작업이 없음");
-        check(await flow.SaveManualAsync(4, false) && runtime.Captures == 1 && session.CurrentSlot == 4,
+        check(await flow.SaveManualAsync(2, false) && runtime.Captures == 1 && session.CurrentSlot == 3,
             "수동 저장은 주입한 수집 담당과 기존 슬롯 정책 사용");
-        check(await flow.SaveAutomaticAsync(9002) && runtime.Captures == 2 && session.CurrentSlot == 4,
+        check(await flow.SaveAutomaticAsync(9002) && runtime.Captures == 2 && session.CurrentSlot == 3,
             "자동 저장도 같은 상태 수집 절차 사용");
+        check(session.TryContinue(2, out _), "취소·실패 검사의 기준 슬롯을 요청 슬롯과 다르게 준비");
 
         using var cancellation = new CancellationTokenSource();
         runtime.Pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         int applies = runtime.Applies;
-        loading = flow.ContinueAsync(7, cancellation.Token);
+        loading = flow.ContinueAsync(3, cancellation.Token);
         cancellation.Cancel();
         runtime.Pending.SetResult(true);
         bool cancelled = false;
         try { await loading; }
         catch (OperationCanceledException) { cancelled = true; }
         check(cancelled && !flow.IsBusy && !flow.IsPlayable && !runtime.Playable && runtime.Applies == applies
-            && session.CurrentSlot == 4 && ready == 1, "늦은 맵 준비 결과는 취소된 상태와 슬롯·입력을 변경하지 않음");
+            && session.CurrentSlot == 2 && ready == 1, "늦은 맵 준비 결과는 취소된 상태와 슬롯·입력을 변경하지 않음");
         runtime.Pending = null;
         runtime.FailPrepare = true;
         bool failed = false;
-        try { await flow.ContinueAsync(7); }
+        try { await flow.ContinueAsync(3); }
         catch (InvalidOperationException) { failed = true; }
-        check(failed && !flow.IsBusy && !runtime.Playable && session.CurrentSlot == 4, "준비 실패 시 진행 차단과 기존 슬롯 유지");
+        check(failed && !flow.IsBusy && !runtime.Playable && session.CurrentSlot == 2, "준비 실패 시 진행 차단과 기존 슬롯 유지");
         runtime.FailPrepare = false;
         runtime.FailApply = true;
         failed = false;
-        try { await flow.ContinueAsync(7); }
+        try { await flow.ContinueAsync(3); }
         catch (InvalidOperationException) { failed = true; }
-        check(failed && !runtime.Playable && session.CurrentSlot == 4 && ready == 1, "상태 적용 실패는 슬롯 확정과 준비 완료를 알리지 않음");
+        check(failed && !runtime.Playable && session.CurrentSlot == 2 && ready == 1, "상태 적용 실패는 슬롯 확정과 준비 완료를 알리지 않음");
         runtime.FailApply = false;
-        check(await flow.ContinueAsync() && session.CurrentSlot == 4, "실패 후 최신 기록으로 재시도 가능");
+        check(await flow.ContinueAsync() && session.CurrentSlot == 3, "실패 후 최신 기록으로 재시도 가능");
 
         store.Fail = true;
         int count = session.GetRecords().Count;
@@ -77,7 +78,7 @@ internal static class SaveGameFlowChecks
         try { await flow.NewGameAsync(snapshot); }
         catch (InvalidOperationException) { failed = true; }
         check(failed && !runtime.Playable && !flow.IsBusy && session.GetRecords().Count == count
-            && session.CurrentSlot == 4, "새 게임 초기 기록 실패 시 플레이를 허용하거나 기존 슬롯을 교체하지 않음");
+            && session.CurrentSlot == 3, "새 게임 초기 기록 실패 시 플레이를 허용하거나 기존 슬롯을 교체하지 않음");
         store.Fail = false;
         check(await flow.NewGameAsync(snapshot) && runtime.Applied.UsedSavePoints.Count == 0
             && session.GetRecords()[0].Snapshot.UsedSavePoints.Count == 0, "새 게임은 적용할 상태와 기록의 지점 이력을 함께 초기화");
@@ -89,13 +90,18 @@ internal static class SaveGameFlowChecks
         check(!await release.SaveManualAsync(1, true) && runtime.Captures == captures, "출시 수동 저장은 상태 수집 전 차단");
         check(!release.TryOpenManualSave(), "출시 정책은 수동 저장 창 열기도 차단");
 
+        // 앞의 새 게임으로 3칸이 모두 찼으므로, 빈 칸 검사는 기록 2개인 세션으로 이어 갑니다.
+        session = new SaveSession(SaveBuildMode.Demo, 1, store, () => 4000,
+            new[] { new SaveRecord(1, 2, 1000, snapshot, 1), new SaveRecord(1, 3, 1000, snapshot, 2) });
+        flow = new SaveGameFlow(session, runtime);
+        check(await flow.ContinueAsync(3), "빈 칸이 남은 저장 세션으로 진행 준비");
         check(flow.TryOpenManualSave() && flow.IsManualSaveOpen && !flow.IsPlayable && !runtime.Playable,
             "수동 저장 창 열기는 게임 진행을 차단");
-        check(!flow.TryOpenManualSave() && !await flow.ContinueAsync(7) && !await flow.NewGameAsync(snapshot)
+        check(!flow.TryOpenManualSave() && !await flow.ContinueAsync(3) && !await flow.NewGameAsync(snapshot)
             && !await flow.SaveAutomaticAsync(9004), "수동 저장 창에서 중복 열기·복원·자동 저장 차단");
         var slots = flow.GetSlots(true);
-        check(slots.Count == 10 && slots.Take(3).All(entry => entry.Record != null)
-            && slots.Skip(3).All(entry => entry.Record == null) && slots.Select(entry => entry.Slot).Distinct().Count() == 10,
+        check(slots.Count == session.Capacity && session.Capacity == 3 && slots.Take(2).All(entry => entry.Record != null)
+            && slots.Skip(2).All(entry => entry.Record == null) && slots.Select(entry => entry.Slot).Distinct().Count() == 3,
             "날짜순 기록 다음에 빈 칸을 내부 슬롯 중복 없이 구성");
         int target = slots.First(entry => entry.Record == null).Slot;
         check(await flow.SaveManualAsync(target, false) && flow.IsManualSaveOpen && !runtime.Playable,
@@ -110,7 +116,7 @@ internal static class SaveGameFlowChecks
         store.Pending.SetResult(true);
         check(await writing && !runtime.Playable && !flow.IsPlayable, "늦은 기록 성공은 종료된 화면의 게임 진행을 재개하지 않음");
         store.Pending = null;
-        check(await flow.ContinueAsync(7) && flow.TryOpenManualSave() && flow.CloseManualSave()
+        check(await flow.ContinueAsync(3) && flow.TryOpenManualSave() && flow.CloseManualSave()
             && flow.IsPlayable && runtime.Playable, "정상 닫기는 게임 진행을 복원");
 
         var pendingSession = new SaveSession(SaveBuildMode.Demo, 1, store, () => 4000, Array.Empty<SaveRecord>());
@@ -131,9 +137,9 @@ internal static class SaveGameFlowChecks
 
         flow.Ready += state => throw new ApplicationException("준비 완료 소비자 검사 오류");
         failed = false;
-        try { await flow.ContinueAsync(7); }
+        try { await flow.ContinueAsync(3); }
         catch (ApplicationException) { failed = true; }
-        check(failed && flow.IsPlayable && runtime.Playable && !flow.IsBusy && session.CurrentSlot == 7,
+        check(failed && flow.IsPlayable && runtime.Playable && !flow.IsBusy && session.CurrentSlot == 3,
             "완료 소비자 오류와 복원 실패를 구분하고 성공 상태 유지");
     }
 

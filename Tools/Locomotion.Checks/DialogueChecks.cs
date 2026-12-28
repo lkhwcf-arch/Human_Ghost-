@@ -19,6 +19,9 @@ internal static class DialogueChecks
             check(mode == "ONCE" ? !repeat : repeat && lines.Count == (mode == "LAST_LINE" ? 1 : 2), "표의 반복 규칙 적용");
             session.End(true);
             check(original.Length == 2 && original[0].TextId == 200, "원본 대사 줄 보존");
+            var reopened = new DialogueSession(new[] { definition }, id => original, new[] { 1 });
+            repeat = reopened.TryBegin(1, out lines);
+            check(mode == "ONCE" ? !repeat : repeat && lines.Count == (mode == "LAST_LINE" ? 1 : 2), "저장에서 이어받은 완료 기록에도 반복 규칙 적용");
         }
         var playback = new TextboxPlayback(original, id => id.ToString(), 1);
         check(playback.CurrentSpeakerTextId == 100 && playback.CurrentTextId == 200, "첫 화자·대사 ID 연결");

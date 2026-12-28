@@ -15,6 +15,12 @@ namespace HumanGhost.Telemetry
         Task SendAsync(JArray records, CancellationToken cancellation);
     }
 
+    // 서버가 내용 때문에 거절해 다시 보내도 성공하지 않는 기록입니다. 통신·인증·권한 실패에는 쓰지 않습니다.
+    public class TelemetryRejectedException : InvalidOperationException
+    {
+        public TelemetryRejectedException(string message) : base(message) { }
+    }
+
     // Windows에서 지원되지 않는 Analytics SDK 대신 Firebase 인증·Firestore REST만 사용합니다.
     public class FirebaseRestTransport : ITelemetryTransport
     {
@@ -58,7 +64,7 @@ namespace HumanGhost.Telemetry
                     var copy = (JObject)record.DeepClone();
                     copy["OwnerUid"] = _uid;
                     string id = (string)record["EventId"];
-                    if (!Guid.TryParseExact(id, "N", out _)) throw new InvalidOperationException("전송 기록의 이벤트 ID 형식이 잘못됐습니다.");
+                    if (!Guid.TryParseExact(id, "N", out _)) throw new TelemetryRejectedException("전송 기록의 이벤트 ID 형식이 잘못됐습니다.");
                     string url = "https://firestore.googleapis.com/v1/projects/" + Uri.EscapeDataString(_projectId)
                         + "/databases/(default)/documents/telemetryEvents?documentId=" + id;
                     using var request = new HttpRequestMessage(HttpMethod.Post, url);
@@ -77,6 +83,8 @@ namespace HumanGhost.Telemetry
                         await AuthenticateAsync(cancellation).ConfigureAwait(false);
                         continue;
                     }
+                    if (response.StatusCode == HttpStatusCode.BadRequest || response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+                        throw new TelemetryRejectedException("Firebase가 기록 내용을 거절했습니다: HTTP " + (int)response.StatusCode);
                     throw new HttpRequestException("Firebase 기록 전송 실패: HTTP " + (int)response.StatusCode);
                 }
             }
@@ -94,7 +102,7 @@ namespace HumanGhost.Telemetry
                     JTokenType.String => new JObject { ["stringValue"] = value },
                     JTokenType.Boolean => new JObject { ["booleanValue"] = value },
                     JTokenType.Null => new JObject { ["nullValue"] = null },
-                    _ => throw new InvalidOperationException("Firestore 전송에 지원하지 않는 값 형식입니다: " + property.Name)
+                    _ => throw new TelemetryRejectedException("Firestore 전송에 지원하지 않는 값 형식입니다: " + property.Name)
                 };
             }
             return fields;

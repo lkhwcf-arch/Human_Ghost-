@@ -21,7 +21,7 @@ namespace HumanGhost.Gameplay.Preview
         private readonly Func<StageExit, bool> _canUse;
         private readonly Action<StageExit> _travel;
         private readonly Action<int> _showBlocked;
-        private bool _dirty = true, _disposed;
+        private bool _dirty = true, _disposed, _overlapReported;
         public PreviewStageExit(PlayerRuntime player, Bounds area, IEnumerable<StageExit> definitions, SpawnAnchors anchors,
             Func<StageExit, bool> canUse, Action<StageExit> travel, Action<int> showBlocked)
         {
@@ -57,8 +57,11 @@ namespace HumanGhost.Gameplay.Preview
             foreach (Entry entry in _entries)
                 if (Observe(entry))
                 {
-                    if (selected != null) throw new InvalidOperationException("출구 영역이 겹칩니다. 앵커·범위를 구분해 주세요. 출구 ID: " + selected.ID + ", " + entry.Definition.ID);
-                    selected = entry.Definition;
+                    // 겹쳐도 데이터에서 앞선 출구를 씁니다. 배치 오류는 한 번 알리고 게임 진행은 멈추지 않습니다.
+                    if (selected == null) { selected = entry.Definition; continue; }
+                    if (_overlapReported) continue;
+                    _overlapReported = true;
+                    Debug.LogError("출구 영역이 겹칩니다. 앵커·범위를 구분해 주세요. 출구 ID: " + selected.ID + ", " + entry.Definition.ID);
                 }
             if (selected == null) return;
             if (_canUse(selected)) _travel(selected);

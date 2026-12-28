@@ -156,12 +156,13 @@ namespace HumanGhost.Gameplay
         private void OnDisplayValueChanged(StateKey value) => NotifyDisplayChanged();
 
         // 맵 이동처럼 같은 진행을 이어 갈 때 HP·약초를 되돌립니다. 살아 있는 값만 받습니다. 약초 연결 뒤 호출합니다.
+        // 저장 뒤 데이터의 최대치가 줄었으면 현재 최대치로 맞춥니다(수치 조정으로 기존 저장을 못 쓰게 되지 않게).
         public void RestoreVitals(int health, int herbs)
         {
-            if (health <= 0 || health > MaxHealth) throw new ArgumentOutOfRangeException(nameof(health));
+            if (health <= 0) throw new ArgumentOutOfRangeException(nameof(health));
             if (_herbs == null) throw new InvalidOperationException("약초 연결이 필요합니다.");
-            _herbs.Restore(herbs);
-            Health = health;
+            _herbs.Restore(Math.Min(herbs, _herbs.Capacity));
+            Health = Math.Min(health, MaxHealth);
             HealthChanged?.Invoke(Health);
         }
 

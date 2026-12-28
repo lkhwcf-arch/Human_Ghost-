@@ -23,6 +23,8 @@ namespace HumanGhost.EditorTools
         private const string _activeKey = "PresentationVerification.Active";
         private const string _scenePath = "Assets/1.Scene/MapDohwagolTest.unity";
         private const int _timeoutMs = 20000;
+        private const int _shrineStage = 8003;
+        private const int _unsavedId = 99999;
         private const BindingFlags _flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         private static int _checks;
         private static readonly List<string> _errors = new List<string>();
@@ -120,6 +122,8 @@ namespace HumanGhost.EditorTools
 
                 await CheckField(progress);
                 await CheckBoss(progress);
+                await CheckReopened();
+                await CheckPurchaseAndDeath();
 
                 Check(_errors.Count == 0, "검증 중 오류 로그 없음: " + string.Join(" | ", _errors.Take(5)));
                 Debug.Log("PRESENTATION_COMPLETE: " + _checks);
@@ -176,6 +180,9 @@ namespace HumanGhost.EditorTools
             Check(!Actor.IsDead && progress.HasViewedPresentation(50007), "사망 뒤 다시 시작하고 이미 본 기록은 유지");
         }
 
+        // 보스를 잡기 직전의 저장 기록입니다. 다시 켠 상황 검사에서만 읽습니다.
+        private static SaveRecord _beforeKill;
+
         // 보스방: 첫 만남 전체 → 재입장 짧게 → 2페이즈 → 최후.
         private static async Task CheckBoss(GameProgressState progress)
         {
@@ -205,15 +212,110 @@ namespace HumanGhost.EditorTools
             await ClosingDialogues(() => !boss.IsTransitioning, "2페이즈 전환 완료");
             Check(!(bool)Get(_game, "_bossPhaseRunning"), "2페이즈 뒤 전투로 복귀");
 
+            await Until(() => new[] { 50003, 50005 }.All(GameSaveContext.Current.Session.CurrentSnapshot.ViewedPresentations.Contains)
+                && GameSaveContext.Current.Session.CurrentSnapshot.ViewedDialogues.Contains(24003), "처치 전 본 기록 저장");
+            _beforeKill = (await GameSaveContext.Current.Store.ReadAsync()).Single();
+            Check(!_beforeKill.Snapshot.ClearedStages.Contains(8004) && _beforeKill.Snapshot.StageId != 8004, "본 기록 저장은 저장 위치와 클리어를 앞당기지 않음");
+
             await ClosingDialogues(() => boss.ReceiveHit(boss.Health - 1, 1000000) || boss.IsExposed, "보스 체세 무너짐");
             Check(boss.TryBeginExecution(), "보스 해체 시작");
             await Task.Yield(); await Task.Yield();
             Check(boss.CompleteExecution(false) && boss.IsDead, "보스 해체로 처치");
+            await Until(() => GameSaveContext.Current.Session.CurrentSnapshot.ClearedStages.Contains(8004), "보스 처치 저장");
+            SaveSnapshot killed = (await GameSaveContext.Current.Store.ReadAsync()).Single().Snapshot;
+            Check(killed.StageId == 8004 && killed.ClearedStages.Contains(8004) && !killed.UsedSavePoints.Contains(8004), "보스를 잡은 직후 파일에 처치와 자리 저장");
             await Until(() => Status.Contains("50008"), "보스 최후");
             Check(Locked && !Textbox.IsOpen, "보스 최후 → 50008, 처치 대사는 아직 열리지 않음");
             await Finished("50008");
             await Until(() => Textbox.IsOpen, "보스 처치 대사");
             Check(true, "최후 연출 뒤 처치 대사");
+            await ClosingDialogues(() => progress.HasViewedDialogue(24004), "처치 대사 끝까지 보기");
+            await Until(() => GameSaveContext.Current.Session.CurrentSnapshot.ViewedDialogues.Contains(24004), "본 대사 저장");
+        }
+
+        // 강화 구매는 바로 저장되고, 사망하면 저장 뒤에 얻은 재화만 사라집니다.
+        private static async Task CheckPurchaseAndDeath()
+        {
+            GameProgressState progress = GameSaveContext.Current.Progress;
+            progress.Travel(_shrineStage, null, 0, 0);
+            progress.ClearCarriedVitals();
+            await Load();
+            Check((Transform)Get(_game, "_savePoint") != null, "서낭당이 있는 맵");
+            CurrencyWallet wallet = progress.Rewards.Wallet;
+            int level = progress.Upgrades.ShrineLevel;
+            Check(wallet.TryAdd(MonsterRewards.SoulCurrencyId, 1000) && progress.Upgrades.BuyShrine("Crit") == UpgradePurchaseResult.Purchased, "강화 구매");
+            await Until(() => GameSaveContext.Current.Session.CurrentSnapshot.Upgrades.ShrineLevel == level + 1, "구매 저장");
+            int soul = wallet.GetBalance(MonsterRewards.SoulCurrencyId);
+            IReadOnlyList<SaveRecord> records = await GameSaveContext.Current.Store.ReadAsync();
+            Check(records.Single().Snapshot.Upgrades.ShrineLevel == level + 1 && records.Single().Snapshot.Rewards.Balances[MonsterRewards.SoulCurrencyId] == soul,
+                "산 강화와 남은 혼이 파일에 함께 저장");
+            Check(wallet.TryAdd(MonsterRewards.SoulCurrencyId, 7) && wallet.TryAdd(MonsterRewards.CoinCurrencyId, 5), "저장 뒤 재화 획득");
+            int coin = records.Single().Snapshot.Rewards.Balances[MonsterRewards.CoinCurrencyId];
+            // 저장하지 않고 다른 맵으로 가서 진행한 뒤 죽습니다.
+            SaveSnapshot saved = GameSaveContext.Current.Session.CurrentSnapshot;
+            progress.Travel(8002, null, 0, 0);
+            progress.ClearCarriedVitals();
+            await Load();
+            progress.OpenGate(_unsavedId); progress.Progress.Clear(8002); progress.MarkDialogueViewed(_unsavedId);
+            GameplayPreview before = _game;
+            await ClosingDialogues(() => { Actor.ApplyFall(1000000); return Actor.IsDead; }, "사망");
+            await Until(Ready(before), "구매 뒤 사망 재시작");
+            var position = ((PlayerRuntime)Get(_game, "_player")).Position;
+            Check((int)Get(_game, "_stageId") == _shrineStage, "다른 맵에서 죽어도 저장한 맵으로 복귀");
+            Check(Math.Abs(IntegerPosition.ToData(position.X) - saved.PositionX) <= 5 && Math.Abs(IntegerPosition.ToData(position.Y) - saved.PositionY) <= 5,
+                "저장한 자리에서 다시 시작: " + IntegerPosition.ToData(position.X) + "," + IntegerPosition.ToData(position.Y) + " / " + saved.PositionX + "," + saved.PositionY);
+            Check(Actor.Health == saved.Hp && Actor.HerbCount == saved.Herbs, "체력과 약초도 저장 값");
+            Check(!progress.HasOpenedGate(_unsavedId) && progress.Progress.IsCleared(8002) == saved.ClearedStages.Contains(8002), "저장하지 않은 관문·클리어는 되돌아감");
+            Check(progress.HasViewedDialogue(_unsavedId), "이미 본 대사는 유지");
+            Check(!GameSaveContext.Current.EntryPending, "복원 요청은 한 번만 소비");
+            Check(wallet.GetBalance(MonsterRewards.SoulCurrencyId) == soul && wallet.GetBalance(MonsterRewards.CoinCurrencyId) == coin, "사망하면 혼과 엽전은 마지막 저장 값");
+            Check(progress.Upgrades.ShrineLevel == level + 1, "저장된 강화는 사망해도 유지");
+        }
+
+        // 게임을 끄고 다시 켠 상황: 파일만 남기고 진행 상태와 세션을 새로 만듭니다.
+        private static async Task CheckReopened()
+        {
+            JsonSaveStore store = GameSaveContext.Current.Store;
+            IReadOnlyList<SaveRecord> records = await store.ReadAsync();
+            SaveSnapshot saved = records.Single().Snapshot;
+            Check(new[] { 24002, 24003, 24004 }.All(saved.ViewedDialogues.Contains) && new[] { 50003, 50005, 50007, 50008 }.All(saved.ViewedPresentations.Contains),
+                "본 대사·연출이 파일에 남음");
+            var progress = new GameProgressState();
+            GameSaveContext.Set(GameSaveContext.Create(records, store, 1, id => true, records.Single(), progress));
+            await Load();
+            Check(progress.HasViewedDialogue(24002) && progress.HasViewedPresentation(50003), "이어하기에서 본 기록 복원");
+            Check((int)Get(_game, "_stageId") == 8004 && !(bool)Get(_game, "_bossActive"), "처치한 뒤 다시 켜면 보스방에서 보스 없이 시작");
+            GameplayPreview before = _game;
+            await ClosingDialogues(() => { Actor.ApplyFall(1000000); return Actor.IsDead; }, "처치 뒤 사망");
+            await Until(Ready(before), "처치 뒤 사망 재시작");
+            Check((int)Get(_game, "_stageId") == 8004 && !(bool)Get(_game, "_bossActive") && !Actor.IsDead, "처치한 뒤 죽어도 보스는 다시 나오지 않음");
+
+            // 엔딩은 실제로 시작한 뒤 스킵으로 끝냅니다. 영상 재생 자체는 배치 모드에서 확인하지 않습니다.
+            await Until(() => ((DemoEndingFlow)Get(_game, "_ending")).Phase == DemoEndingPhase.Playing, "엔딩 시작");
+            int ending = (int)Get(_game, "_endingCutsceneId");
+            Check(!GameSaveContext.Current.Session.CurrentSnapshot.ViewedCutscenes.Contains(ending), "엔딩이 끝나기 전에는 기록하지 않음");
+            object cutscenes = Get(_game, "_cutscenes");
+            cutscenes.GetType().GetMethod("Complete", _flags).Invoke(cutscenes, new object[] { CutsceneEndReason.Skipped });
+            await Until(() => GameSaveContext.Current.Session.CurrentSnapshot.ViewedCutscenes.Contains(ending), "엔딩 기록 저장");
+            records = await store.ReadAsync();
+            Check(records.Single().Snapshot.ViewedCutscenes.Contains(ending), "본 엔딩이 파일에 남음");
+            GameSaveContext.Set(GameSaveContext.Create(records, store, 1, id => true, records.Single(), new GameProgressState()));
+            await Load();
+            Check(((DemoEndingFlow)Get(_game, "_ending")).CanFinish, "엔딩을 본 뒤 다시 켜면 영상 없이 마무리 출구가 열림");
+
+            // 보스를 잡기 전 기록으로 다시 켠 상황입니다.
+            progress = new GameProgressState();
+            GameSaveContext.Set(GameSaveContext.Create(new[] { _beforeKill }, store, 1, id => true, _beforeKill, progress));
+            await Load();
+            progress.Travel(8004, "Spawn_FromHyeopgok", 0, 0);
+            progress.ClearCarriedVitals();
+            await Load();
+            await Until(() => Status.Contains("5000"), "다시 켠 뒤 보스 만남");
+            Check(Status.Contains("50004"), "다시 켜도 짧은 연출 50004: " + Status);
+            await Finished("50004");
+            int frame = Time.frameCount;
+            await Until(() => Time.frameCount > frame + 30, "대사 대기");
+            Check(!Textbox.IsOpen, "한 번만 나오는 등장 대사는 다시 켜도 나오지 않음");
         }
     }
 }
