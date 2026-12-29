@@ -4,6 +4,13 @@
 
 @AGENTS.md
 
+```mermaid
+flowchart LR
+    A["AGENTS.md 규칙"] --> B["README·인수인계 문서 읽기"]
+    B --> C["작업. 필요하면 Unity MCP"]
+    C --> D["Verify-Project 검사"]
+```
+
 ## Claude Code 추가 사항
 
 - 작업 시작 시 README와 `Docs/개발자용 설계문서/다른 PC 작업 시작과 설계원칙 인수인계.md`를 먼저 읽습니다.

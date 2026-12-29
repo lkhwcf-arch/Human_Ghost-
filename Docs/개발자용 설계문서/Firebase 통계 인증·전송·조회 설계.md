@@ -60,18 +60,18 @@ Firebase 공개 웹 설정에는 서비스 계정·관리자 비밀키를 넣지
 ```mermaid
 sequenceDiagram
     participant Host as 앱 수명 담당
-    participant Box as 파일 대기열
+    participant Queue as 파일 대기열
     participant Auth as Firebase 인증
     participant DB as Firestore
-    Host->>Box: 같은 이벤트 ID로 원자적 파일 준비
-    Box-->>Host: 전송할 기록 있음
+    Host->>Queue: 같은 이벤트 ID로 원자적 파일 준비
+    Queue-->>Host: 전송할 기록 있음
     Host->>Auth: 최초 익명 로그인
     Auth-->>Host: ID 토큰·갱신 토큰
     loop 대기 파일의 기록
       Host->>DB: 문서 ID=EventId 생성 요청
       DB-->>Host: 저장 성공 또는 이미 존재
     end
-    Host->>Box: 묶음 전체 확인 후 파일 제거
+    Host->>Queue: 묶음 전체 확인 후 파일 제거
     Note over Host,DB: 실패·취소는 파일 유지, 앱 재실행 후 재시도
 ```
 
@@ -109,7 +109,7 @@ flowchart LR
 | 레벨 | 스테이지 진입 시점의 레벨별 횟수·세션 수 |
 | 몬스터 | 보상 완료 기록의 스테이지·몬스터별 횟수 |
 | 아이템 | 획득·소비 실제 quantity 합계로 순위. 현재 게임 이벤트 미연결 |
-| 갈림길 | 같은 갈림길의 전체 선택 횟수를 분모로 경로별 비율. 현재 실제 선택 이벤트 미연결 |
+| 갈림길 | 같은 갈림길의 전체 선택 횟수를 분모로 경로별 비율. 11/14부터 `StageExit.RouteID`가 1 이상인 출구를 지날 때 기록 |
 | 마지막 관측 | 세션마다 마지막 stage_enter 하나. 정상 종료 기록 유무를 구분하며 이탈 원인을 확정하지 않음 |
 | 오류 | 종류·문구·스택이 같은 기록을 묶고 횟수·영향 세션 계산 |
 
