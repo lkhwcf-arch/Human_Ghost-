@@ -69,4 +69,4 @@ Tools·Docs·tables·점으로 시작하는 관리 폴더는 별도 JSON 원본 
 
 ## 5. 이번 NPC 데이터 결과
 
-현재 65개 탭과 별도 JSON 26개를 검사·배포합니다. Npc·Dialogue는 CSV, 대사 24001~24005는 dialogue JSON이며 게임의 NPC 대화와 명부 조사가 사용합니다.
+현재(12/30) 67개 탭과 별도 JSON 26개를 검사·배포합니다. 12/30에 전투 값 탭 `PlayerAttack`·`HitFeedback`이 새로 생겼으며, 이 경우처럼 새 탭의 정의 클래스와 CSV는 배포 때 자동으로 만들어졌습니다. Npc·Dialogue는 CSV, 대사 24001~24005는 dialogue JSON이며 게임의 NPC 대화와 명부 조사가 사용합니다.
