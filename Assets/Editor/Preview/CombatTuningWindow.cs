@@ -171,8 +171,7 @@ namespace HumanGhost.Gameplay.Preview.Editor
 
         private static int Draft(Row row)
         {
-            // 해체 기력 회복은 원본이 0(꺼짐)이라 제안값으로 시작합니다.
-            int? original = row.PerEnemy || row.Field == Field.ExecutionStaminaRate ? null : CombatTuning.Original(row.Field);
+            int? original = row.PerEnemy ? null : CombatTuning.Original(row.Field);
             return Mathf.Clamp(_drafts[(int)row.Field] ?? CombatTuning.Value(row.Field) ?? original ?? row.Default, row.Min, row.Max);
         }
 

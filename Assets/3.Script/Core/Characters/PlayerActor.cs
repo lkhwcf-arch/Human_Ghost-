@@ -196,10 +196,11 @@ namespace HumanGhost.Gameplay
             ExecutionRecovered?.Invoke();
         }
 
-        // 테스트 전용: 일반 해체 보상 확정 뒤 최대 기력 비율만큼 회복합니다. 기본 0(꺼짐)이며 빌드에서는 항상 0입니다.
-        internal void RestoreExecutionStamina()
+        // 일반 해체 보상 확정 뒤 최대 기력의 rate/10000만큼 회복합니다. rate는 ExecuteReward.HealStaminaRate(12/16 확정 7000)입니다.
+        // 에디터 전투 밸런스 조정 창에 값이 있으면 그 값이 우선합니다. 빌드에서는 항상 데이터 값입니다.
+        internal void RestoreExecutionStamina(int rate)
         {
-            int rate = CombatTuning.Get(CombatTuning.Field.ExecutionStaminaRate, 0);
+            rate = CombatTuning.Get(CombatTuning.Field.ExecutionStaminaRate, rate);
             if (rate > 0 && !IsDead) Stamina.Restore((int)((long)Stamina.Max * Math.Min(rate, CombatTuning.RateScale) / CombatTuning.RateScale));
         }
 
