@@ -76,8 +76,9 @@ namespace HumanGhost.Gameplay.Preview
                 try
                 {
                     CheckPlayerInput(player);
-                    CheckCombatFeedback(player, body, boss, monster, driver, root.transform);
-                    CheckEnemyView(player, boss, bossBody, monster, root.transform);
+                    var hitFeedback = new HitFeedbackSet(data.GetTable<HitFeedback>().All, 1f);
+                    CheckCombatFeedback(hitFeedback, player, body, boss, monster, driver, root.transform);
+                    CheckEnemyView(hitFeedback, player, boss, bossBody, monster, root.transform);
                     CheckEditorTests(data, player, boss, driver, root);
                     CheckExecutionDummyFacade(root.transform);
                 }
@@ -134,7 +135,7 @@ namespace HumanGhost.Gameplay.Preview
             Check(Throws<AggregateException>(installer.Dispose) && Connected(0) && Locked(), "입력: 해제 실패 하나에도 나머지 해제·잠금 후 보고");
         }
 
-        private static void CheckCombatFeedback(PlayerRuntime player, SpriteRenderer body, BossRuntime boss, MonsterRuntime monster,
+        private static void CheckCombatFeedback(HitFeedbackSet hitFeedback, PlayerRuntime player, SpriteRenderer body, BossRuntime boss, MonsterRuntime monster,
             PreviewMonsterDriver driver, Transform parent)
         {
             var audioObject = new GameObject("AuditAudio"); audioObject.transform.SetParent(parent, false);
@@ -153,16 +154,16 @@ namespace HumanGhost.Gameplay.Preview
             bool PlayerSoundConnected() => Field(receiver, "_play") != null;
             bool ReceiverKept() => receiver != null && player.GetComponents<PlayerAnimationAudio>().Length == 1 &&
                 ReferenceEquals(player.GetComponent<PlayerAnimationAudio>(), receiver);
-            CombatFeedbackInstaller Create(MonsterRuntime[] monsters, PreviewMonsterDriver[] drivers) => new CombatFeedbackInstaller(null, null, audio,
+            CombatFeedbackInstaller Create(MonsterRuntime[] monsters, PreviewMonsterDriver[] drivers) => new CombatFeedbackInstaller(hitFeedback, null, null, audio,
                 null, null, null, player, body, null, receiver, boss, monsters, drivers, null);
 
-            Check(Throws<ArgumentException>(() => new CombatFeedbackInstaller(null, null, audio, null, null, null, null, body, null, receiver, boss,
+            Check(Throws<ArgumentException>(() => new CombatFeedbackInstaller(hitFeedback, null, null, audio, null, null, null, null, body, null, receiver, boss,
                 new[] { monster }, new[] { driver }, null)) && Throws<ArgumentException>(() => Create(new[] { monster }, new PreviewMonsterDriver[0])) &&
-                Throws<ArgumentNullException>(() => new CombatFeedbackInstaller(null, null, audio, null, null, null, player, body, null, null, boss,
+                Throws<ArgumentNullException>(() => new CombatFeedbackInstaller(hitFeedback, null, null, audio, null, null, null, player, body, null, null, boss,
                 new[] { monster }, new[] { driver }, null)),
                 "전투 연출: 필수 참조 누락·드라이버 수 불일치·소리 있는데 수신 부품 없음은 생성 실패로 전달");
             // 소리 없는 구성은 수신 부품 없이도 동작합니다(기존과 같이 소리 연결 생략).
-            var silent = new CombatFeedbackInstaller(null, null, null, null, null, null, player, body, null, null, boss, new[] { monster }, new[] { driver }, null);
+            var silent = new CombatFeedbackInstaller(hitFeedback, null, null, null, null, null, null, player, body, null, null, boss, new[] { monster }, new[] { driver }, null);
             silent.Install();
             Check(Count(actor, "ParrySucceeded") == parry + 1 && !PlayerSoundConnected(), "전투 연출: 소리 없는 구성은 연출만 연결");
             silent.Dispose();
@@ -186,29 +187,31 @@ namespace HumanGhost.Gameplay.Preview
             Check(Throws<ArgumentException>(failing.Install) && Connected(0) && !failing.IsInstalled, "전투 연출: 부분 설치 실패는 앞선 구독 해제 후 실패 전달");
         }
 
-        private static void CheckEnemyView(PlayerRuntime player, BossRuntime boss, SpriteRenderer bossBody, MonsterRuntime monster, Transform parent)
+        private static void CheckEnemyView(HitFeedbackSet hitFeedback, PlayerRuntime player, BossRuntime boss, SpriteRenderer bossBody, MonsterRuntime monster, Transform parent)
         {
             // 내장 흰 텍스처는 공유 자산이라 지우지 않고, 여기서 만든 Sprite만 끝에 지웁니다.
             Texture2D white = Texture2D.whiteTexture;
             Sprite sprite = Sprite.Create(white, new Rect(0, 0, white.width, white.height), new Vector2(0.5f, 0.5f), white.width);
-            try { CheckEnemyView(player, boss, bossBody, monster, parent, sprite); }
+            try { CheckEnemyView(hitFeedback, player, boss, bossBody, monster, parent, sprite); }
             finally { UnityEngine.Object.DestroyImmediate(sprite); }
         }
 
-        private static void CheckEnemyView(PlayerRuntime player, BossRuntime boss, SpriteRenderer bossBody, MonsterRuntime monster, Transform parent, Sprite sprite)
+        private static void CheckEnemyView(HitFeedbackSet hitFeedback, PlayerRuntime player, BossRuntime boss, SpriteRenderer bossBody, MonsterRuntime monster, Transform parent, Sprite sprite)
         {
             SpriteRenderer rectangle = Renderer("AuditRectangle", parent);
             rectangle.sprite = sprite;
-            var labelObject = new GameObject("AuditBossLabel"); labelObject.transform.SetParent(parent, false);
+            // 이름표는 켜져 있을 때만 갱신하므로(12/28 최적화) 꺼진 범위 밖, 같은 미리보기 씬의 최상위에 둡니다. 씬을 닫을 때 함께 파괴됩니다.
+            var labelObject = new GameObject("AuditBossLabel");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(labelObject, parent.gameObject.scene);
             TextMesh label = labelObject.AddComponent<TextMesh>();
             var chain = boss.GetComponent<BossChainView>();
             int Views(MonsterRuntime target) => target.GetComponents<MonsterPoiseView>().Length;
             int Bars(MonsterRuntime target) => target.GetComponentsInChildren<Transform>(true).Count(node => node.name == "MonsterVitals");
             EnemyViewInstaller Create(MonsterRuntime[] monsters) => new EnemyViewInstaller(monsters, rectangle, null, 0, boss, true, label, bossBody,
-                player, null, null, null);
+                player, null, null, null, hitFeedback);
 
             Check(Throws<ArgumentNullException>(() => Create(null)) &&
-                Throws<ArgumentNullException>(() => new EnemyViewInstaller(new[] { monster }, rectangle, null, 0, boss, true, null, bossBody, player, null, null, null)),
+                Throws<ArgumentNullException>(() => new EnemyViewInstaller(new[] { monster }, rectangle, null, 0, boss, true, null, bossBody, player, null, null, null, hitFeedback)),
                 "적 표시: 필수 참조 누락은 생성 실패로 전달");
             EnemyViewInstaller installer = Create(new[] { monster });
             installer.Install();

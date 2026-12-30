@@ -827,6 +827,5 @@ MonoBehaviour:
   _renderers:
   - {fileID: 5443279662782439812}
   _intensity: 9000
-  _pulseMilliseconds: 200
   _parryColor: {r: 1, g: 1, b: 1, a: 1}
   _unparryColor: {r: 1, g: 0, b: 0, a: 1}

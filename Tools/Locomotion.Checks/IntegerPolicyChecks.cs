@@ -71,9 +71,17 @@ internal static class IntegerPolicyChecks
         foreach (string scene in new[] { "GameplayPreview", "MapDohwagolTest" })
         {
             string serialized = File.ReadAllText(Path.Combine(root, "Assets/1.Scene", scene + ".unity"));
-            check(serialized.Contains("_jumpMilliseconds: 800") && serialized.Contains("_executionRangeUnits: 175") &&
-                serialized.Contains("_bossRangeUnits: 250"), "기존 씬의 초·타일 설정값 보존: " + scene);
+            // 점프 시간·해체 거리는 12/30 데이터(Player.JumpTime·PlayerAction.ExecuteRange)로 옮겨 씬에 남기지 않습니다.
+            check(serialized.Contains("_bossRangeUnits: 250") && !serialized.Contains("_jumpMilliseconds:") && !serialized.Contains("_executionRangeUnits:"),
+                "기존 씬의 타일 설정값 보존·데이터로 옮긴 값 제거: " + scene);
         }
+        string CsvValue(string table, string column)
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(root, "Assets/Data/Csv", table + ".csv"));
+            return lines[1].Split(',')[Array.IndexOf(lines[0].Split(','), column)];
+        }
+        check(CsvValue("Player", "JumpTime") == "800" && CsvValue("PlayerAction", "ExecuteRange") == "175",
+            "씬에서 옮긴 점프 시간 800ms·해체 거리 175 보존");
         foreach (string asset in Directory.EnumerateFiles(Path.Combine(root, "Assets"), "*", SearchOption.AllDirectories)
             .Where(path => path.EndsWith(".unity", StringComparison.Ordinal) || path.EndsWith(".prefab", StringComparison.Ordinal)))
         {

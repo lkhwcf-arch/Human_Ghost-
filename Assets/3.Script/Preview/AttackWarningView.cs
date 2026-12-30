@@ -12,7 +12,6 @@ namespace HumanGhost.Gameplay.Preview
         [SerializeField] private BossRuntime _boss = null;
         [SerializeField] private SpriteRenderer[] _renderers = Array.Empty<SpriteRenderer>();
         [SerializeField, Range(0, 10000)] private int _intensity = 9000;
-        [SerializeField, Min(1)] private int _pulseMilliseconds = 200;
         [SerializeField] private Color _parryColor = Color.white;
         [SerializeField] private Color _unparryColor = Color.red;
         private MaterialPropertyBlock _properties;
@@ -21,23 +20,27 @@ namespace HumanGhost.Gameplay.Preview
         private static readonly int _color = Shader.PropertyToID("_WarningColor");
         private void Awake()
         {
-            if ((_monster == null) == (_boss == null) || _renderers.Length == 0 || _pulseMilliseconds <= 0)
+            if ((_monster == null) == (_boss == null) || _renderers.Length == 0)
                 throw new InvalidOperationException("공격 예고의 적 하나와 스프라이트를 연결해 주세요.");
             _properties = new MaterialPropertyBlock();
         }
         private void LateUpdate()
         {
-            int elapsed = 0, windup = 0; bool parryable = false;
+            int elapsed = 0, windup = 0, pulse = 0; bool parryable = false;
             var pattern = _monster != null ? _monster.Actor?.CurrentPattern : null;
-            // 물러서기는 공격이 아니므로 번쩍이지 않습니다.
-            if (pattern != null && !pattern.IsRetreat) { elapsed = _monster.Actor.AttackElapsed; windup = pattern.Attack.Windup; parryable = pattern.IsParryable; }
+            // 번쩍임 길이는 패턴 데이터(MonsterSkill·BossSkillHit.WarnPulse, 0 = 예고 없음)입니다. 물러서기는 공격이 아니므로 번쩍이지 않습니다.
+            if (pattern != null && !pattern.IsRetreat)
+            {
+                elapsed = _monster.Actor.AttackElapsed; windup = pattern.Attack.Windup; parryable = pattern.IsParryable;
+                pulse = _monster.SkillOf(pattern)?.WarnPulse ?? 0;
+            }
             else if (_boss != null && _boss.Combat != null && _boss.Combat.CurrentPattern != null)
             {
                 var combat = _boss.Combat; elapsed = combat.HitElapsed;
                 windup = combat.CurrentPattern.Hits[combat.HitIndex].Windup; parryable = combat.IsParryable;
+                pulse = _boss.WarnPulseOf(combat.CurrentPattern, combat.HitIndex);
             }
-            int pulse = Math.Min(_pulseMilliseconds, Math.Max(1, windup / 5 * 2));
-            bool on = windup > 0 && elapsed < windup && (elapsed < pulse || elapsed >= windup - pulse);
+            bool on = pulse > 0 && windup > 0 && elapsed < windup && (elapsed < pulse || elapsed >= windup - pulse);
             Apply(on ? Mathf.Clamp(_intensity, 0, 10000) / 10000f : 0f, parryable ? _parryColor : _unparryColor);
         }
         private void Apply(float amount, Color color)

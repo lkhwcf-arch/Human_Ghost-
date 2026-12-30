@@ -58,12 +58,9 @@ namespace HumanGhost.Gameplay
         public int HealMoveSpeed => 0;
         public bool IsInvulnerable => _cutsceneDamageBlocked || IsTraversalProtected || (CurrentState == StateKey.Execute && IsExecutionProtected) || _invulnerableRemaining > 0 ||
             (CurrentState == StateKey.Roll && _elapsed < _rollIFrame) || CombatTuning.IsOn(CombatTuning.Field.PlayerInvulnerable);
-        // 구르기 무적은 시작 시점 값을 씁니다. 해체 무적은 기본 전체 구간이며 시험 값이 있으면 그 시간(ms)까지만입니다.
+        // 구르기 무적은 시작 시점 값을 씁니다. 해체 무적은 해체 시작부터 PlayerAction.ExecuteIFrame(ms)까지이며 시험 값이 있으면 그 값입니다.
         private int _rollIFrame, _executionElapsed;
-        private bool IsExecutionProtected
-        {
-            get { int limit = CombatTuning.Get(CombatTuning.Field.ExecutionIFrame, -1); return limit < 0 || _executionElapsed < limit; }
-        }
+        private bool IsExecutionProtected => _executionElapsed < CombatTuning.Get(CombatTuning.Field.ExecutionIFrame, _executeIFrame);
         public event Action<int> HealthChanged;
         public event Action HerbRecovered;
         public event Action<int> AttackStarted;

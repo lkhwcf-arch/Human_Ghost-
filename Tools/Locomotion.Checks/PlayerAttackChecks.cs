@@ -11,7 +11,7 @@ internal static class PlayerAttackChecks
         PlayerActor Create(bool grounded = true)
         {
             var actor = new PlayerActor(definition, specs, grounded, definition.StaminaMax);
-            actor.ConfigureActions(new PlayerAction(2101, definition.ID, 300, 30, 1000, 200, 30, 100, 300));
+            actor.ConfigureActions(new PlayerAction(2101, definition.ID, 300, 30, 1000, 200, 30, 100, 300, 175, 3000, true));
             return actor;
         }
         var states = new[] { StateKey.Attack1, StateKey.Attack2, StateKey.Attack3, StateKey.Attack4 };

@@ -32,12 +32,8 @@ namespace HumanGhost.Gameplay.Preview
         private SpriteRenderer _lobShadow;
         // 런타임에 만든 그림자 그림입니다. 이 드라이버가 처음 높이 던질 때 만들고 Dispose에서 텍스처와 함께 파괴합니다.
         private UnityEngine.Sprite _shadowSprite;
-        private const int _lobArc100 = 600;
-        private const int _lobLandingMilliseconds = 100;
         // 높이 던지기 착지점(막손 아래 바닥)을 찾는 최대 아래 거리(tile_x100)입니다.
         private const int _lobFloorSearchUnits = 3000;
-        // 높이 던지기 착지 판정 범위(tile_x100): 기억한 자리 좌우 50(가로 1칸), 바닥에서 위로 100(1칸).
-        private const int _lobHitHalfWidthUnits = 50, _lobHitHeightUnits = 100;
         private readonly Sprite _projectileSprite;
         public HumanGhost.Gameplay.Presentation.SpriteClipEffect HitImpact { get; }
         private readonly MonsterThrowRigView _throwRig;
@@ -334,7 +330,7 @@ namespace HumanGhost.Gameplay.Preview
             MonsterPattern pattern = _monster.CurrentPattern;
             if (!pattern.IsLob)
             {
-                _projectile.Throw(from, _player.transform.position, pattern.Attack.Active);
+                _projectile.Throw(from, _player.transform.position, pattern.Attack.Active, _runtime.SkillOf(pattern).ThrowArc);
                 ProjectileReleased?.Invoke(pattern);
                 return;
             }
@@ -351,7 +347,8 @@ namespace HumanGhost.Gameplay.Preview
             }
             _lobShadow.transform.position = _lobTarget;
             _lobShadow.enabled = true;
-            _projectile.Throw(from, _lobTarget + Vector3.up * (.25f * _worldUnitsPerTile), pattern.Attack.Active, _lobArc100);
+            // 궤적 높이(tile_x100)는 MonsterSkill.ThrowArc입니다(12/30 코드 상수에서 이전).
+            _projectile.Throw(from, _lobTarget + Vector3.up * (.25f * _worldUnitsPerTile), pattern.Attack.Active, _runtime.SkillOf(pattern).ThrowArc);
             ProjectileReleased?.Invoke(pattern);
         }
 
@@ -405,10 +402,11 @@ namespace HumanGhost.Gameplay.Preview
         }
 
         // 착지 자리(물리 관측 Vector3)와 플레이어 그림 Bounds(Unity 관측)를 비교 순간에만 정수로 바꿔 판정합니다.
-        private bool LobLandingHits(Bounds target)
+        // 판정 범위(tile_x100)는 MonsterSkill.LobHitHalfWidth(기억한 자리 좌우)·LobHitHeight(바닥에서 위로)입니다(12/30 코드 상수에서 이전).
+        private bool LobLandingHits(Bounds target, MonsterSkill skill)
         {
             long x = SpatialRuntime.ToInteger(_lobTarget.x, _worldUnitsPerTile), y = SpatialRuntime.ToInteger(_lobTarget.y, _worldUnitsPerTile);
-            long half = IntegerPosition.FromData(_lobHitHalfWidthUnits), height = IntegerPosition.FromData(_lobHitHeightUnits);
+            long half = IntegerPosition.FromData(skill.LobHitHalfWidth), height = IntegerPosition.FromData(skill.LobHitHeight);
             return SpatialRuntime.ToInteger(target.max.x, _worldUnitsPerTile) >= x - half && SpatialRuntime.ToInteger(target.min.x, _worldUnitsPerTile) <= x + half &&
                 SpatialRuntime.ToInteger(target.min.y, _worldUnitsPerTile) <= y + height && SpatialRuntime.ToInteger(target.max.y, _worldUnitsPerTile) >= y;
         }
@@ -424,11 +422,12 @@ namespace HumanGhost.Gameplay.Preview
             Bounds own = _body.bounds, target = _playerBody.bounds;
             bool sameHeight = target.min.y <= own.max.y && target.max.y >= own.min.y;
             bool inFront = offset * _monster.Facing >= 0;
-            // 높이 던지기는 떨어지는 마지막 순간(남은 시간 비율을 ms 교차곱으로 비교), 기억한 자리 가로 1칸에만 맞습니다.
+            // 높이 던지기는 떨어지는 마지막 MonsterSkill.LobLandTime(ms, 남은 시간 비율을 교차곱으로 비교) 동안 기억한 자리에만 맞습니다.
+            MonsterSkill lob = pattern.IsLob ? _runtime.SkillOf(pattern) : null;
             bool touching = pattern.IsRetreat ? false :
                 pattern.IsLob ? _projectile != null && _projectile.IsFlying &&
-                    (long)_projectile.ElapsedMilliseconds * pattern.Attack.Active >= (long)(pattern.Attack.Active - _lobLandingMilliseconds) * _projectile.DurationMilliseconds &&
-                    LobLandingHits(target) :
+                    (long)_projectile.ElapsedMilliseconds * pattern.Attack.Active >= (long)(pattern.Attack.Active - lob.LobLandTime) * _projectile.DurationMilliseconds &&
+                    LobLandingHits(target, lob) :
                 pattern.IsProjectile ? _projectile != null && _projectile.IsFlying && _projectile.Bounds.Intersects(target) :
                 pattern.IsCharge ? own.Intersects(target) : sameHeight && inFront && IntegerPosition.ToData(System.Math.Abs(offset)) <= pattern.Range;
             int direction = -System.Math.Sign(offset);

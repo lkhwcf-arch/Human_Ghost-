@@ -34,7 +34,7 @@ namespace HumanGhost.Gameplay.Preview
         public Bounds Bounds => new Bounds(_view.transform.position, _hitSize);
 
         // arcTiles: 출발·도착 직선 위로 솟는 높이(칸). 보통 던지기 1.5, 높이 던지기는 더 높게 씁니다.
-        public void Throw(Vector3 from, Vector3 to, int milliseconds, int arcTiles100 = 150)
+        public void Throw(Vector3 from, Vector3 to, int milliseconds, int arcTiles100)
         {
             if (milliseconds <= 0) throw new System.ArgumentOutOfRangeException(nameof(milliseconds));
             if (arcTiles100 < 0) throw new System.ArgumentOutOfRangeException(nameof(arcTiles100));

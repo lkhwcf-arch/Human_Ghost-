@@ -51,7 +51,7 @@ namespace HumanGhost.Gameplay.Preview.Editor
             new Row(_enemy, Field.PoiseRegen, "체세 회복량 (초당)", 0, 1000, 10, perEnemy: true),
             new Row(_enemy, Field.ExposeTime, "노출 시간 (ms)", 1, 20000, 1500, perEnemy: true),
             new Row(_execution, Field.ExecutionRange, "해체 거리 (tile_x100)", 0, 1000, 175),
-            new Row(_execution, Field.ExecutionIFrame, "해체 무적 (ms, 이후 피격 허용)", 0, 10000, 0),
+            new Row(_execution, Field.ExecutionIFrame, "해체 무적 (ms, 0 = 없음, 이후 피격 허용)", 0, 10000, 3000),
             new Row(_execution, Field.ExecutionHeal, "해체 회복 HP", 0, 1000, 5),
             new Row(_execution, Field.ExecutionStaminaRate, "일반 해체 기력 회복 (최대치, 분모 10000)", 0, 10000, 7000),
             new Row(_execution, Field.BossExecuteDamageRate, "보스 해체 피해율 (분모 10000)", 0, 10000, 1800),
@@ -182,7 +182,6 @@ namespace HumanGhost.Gameplay.Preview.Editor
             int? original = CombatTuning.Original(row.Field);
             if (!original.HasValue) return "원본: 사용 전";
             if (row.Toggle) return original.Value != 0 ? "원본: 켜짐" : "원본: 꺼짐";
-            if (row.Field == Field.ExecutionIFrame && original.Value < 0) return "원본: 해체 전체";
             return "원본: " + original.Value.ToString(CultureInfo.InvariantCulture);
         }
 

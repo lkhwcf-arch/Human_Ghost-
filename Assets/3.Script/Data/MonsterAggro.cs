@@ -19,9 +19,12 @@ namespace HumanGhost.Data.Definitions
         public int LeashRange { get; }
         public int ReacquireDelay { get; }
         public int SameLevelHeight { get; }
+        // 처음 알아챈 뒤 첫 공격 대기(ms)와 바로 위·아래 띠의 절반 폭(tile_x100, 12/30 코드 상수에서 이전)입니다.
+        public int FirstAttackDelay { get; }
+        public int VerticalHalfWidth { get; }
         public MonsterAggro(int id, int monsterID, int frontRange, int backRange, int upRange, int downRange,
             int frontUpRange, int backUpRange, int frontDownRange, int backDownRange,
-            int loseRange, int loseHeight, int loseTime, int leashRange, int reacquireDelay, int sameLevelHeight)
+            int loseRange, int loseHeight, int loseTime, int leashRange, int reacquireDelay, int sameLevelHeight, int firstAttackDelay, int verticalHalfWidth)
         {
             ID = id;
             MonsterID = monsterID;
@@ -39,6 +42,8 @@ namespace HumanGhost.Data.Definitions
             LeashRange = leashRange;
             ReacquireDelay = reacquireDelay;
             SameLevelHeight = sameLevelHeight;
+            FirstAttackDelay = firstAttackDelay;
+            VerticalHalfWidth = verticalHalfWidth;
         }
     }
 }

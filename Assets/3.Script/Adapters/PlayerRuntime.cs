@@ -9,7 +9,6 @@ namespace HumanGhost.Gameplay.Adapters
     public sealed class PlayerRuntime : SpatialRuntime
     {
         [SerializeField] private int _playerId = 2001;
-        [SerializeField] private PlayerCombatSettings _combat = null;
         [SerializeField] private PlayerLocomotionInput _input = null;
         [SerializeField] private AnimationClip _knockdownAnimation = null;
         public AnimationClip KnockdownAnimation => _knockdownAnimation;
@@ -41,8 +40,8 @@ namespace HumanGhost.Gameplay.Adapters
         {
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
             if (Actor != null) throw new InvalidOperationException("이미 초기화된 플레이어입니다.");
-            if (_combat == null || _input == null) throw new InvalidOperationException("전투 설정과 입력 어댑터를 연결하세요.");
-            var actor = new PlayerActor(catalog.GetTable<Player>().Get(_playerId), _combat.CreateAttacks(), grounded, currentStamina);
+            if (_input == null) throw new InvalidOperationException("입력 어댑터를 연결하세요.");
+            var actor = new PlayerActor(catalog.GetTable<Player>().Get(_playerId), CreateAttacks(catalog), grounded, currentStamina);
             PlayerAction actions = null;
             foreach (var row in catalog.GetTable<PlayerAction>().All)
                 if (row.PlayerID == _playerId)
@@ -68,8 +67,26 @@ namespace HumanGhost.Gameplay.Adapters
             if (access == null) throw new ArgumentNullException(nameof(access));
             ContentAccessResult result = access.Evaluate(definition);
             if (result != ContentAccessResult.Allowed) return false;
-            Actor.ConfigureSkill(_combat.CreateSkill(definition), definition.Cooldown, _combat.SkillDistance);
+            Actor.ConfigureSkill(new AttackSpec(definition.Windup, definition.Active, definition.Recovery, 0, definition.Damage, definition.PoiseDamage, 0),
+                definition.Cooldown, definition.Distance);
             return true;
+        }
+
+        // PlayerAttack의 이 플레이어 행으로 지상 1~4타, 공중 공격 순서의 공격 시간표를 만듭니다(12/30 설정 에셋에서 이전).
+        // 행 중복·Step 범위·연계창은 배포 도구가 검사합니다. 빠진 동작은 여기서 실패로 알립니다.
+        private AttackSpec[] CreateAttacks(IReadOnlyDataCatalog catalog)
+        {
+            var attacks = new AttackSpec[5];
+            foreach (PlayerAttack row in catalog.GetTable<PlayerAttack>().All)
+            {
+                if (row.PlayerID != _playerId) continue;
+                int index = row.Air ? 4 : row.Step - 1;
+                if (index < 0 || index > 4 || (row.Air && row.Step != 1) || attacks[index] != null)
+                    throw new InvalidOperationException($"플레이어 공격 {row.ID}의 Step·Air 값을 확인하세요.");
+                attacks[index] = new AttackSpec(row.Windup, row.Active, row.Recovery, row.ComboWindow, row.ExtraDamage, row.PoiseDamage, row.StaminaCost);
+            }
+            if (Array.IndexOf(attacks, null) >= 0) throw new InvalidOperationException($"플레이어 {_playerId}의 PlayerAttack에 지상 1~4타와 공중 공격이 모두 필요합니다.");
+            return attacks;
         }
 
         public void EnableHerbs(Buff definition)

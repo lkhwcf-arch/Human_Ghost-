@@ -20,6 +20,7 @@ namespace HumanGhost.Gameplay.Preview
         private readonly PreviewFollowCamera _camera;
         private readonly GameAudio _audio;
         private readonly PreviewBossDriver _bossDriver;
+        private readonly HitFeedbackSet _hitFeedback;
         private SubscriptionScope _scope;
         private PreviewPresentation _presentation;
         private BossPhaseTwoView _bossView;
@@ -28,8 +29,9 @@ namespace HumanGhost.Gameplay.Preview
         // mapRoot가 없으면(씬 배치 장면) 맵 그림 순서는 보지 않습니다. 카메라·소리·보스 드라이버는 없을 수 있습니다.
         public EnemyViewInstaller(IReadOnlyList<MonsterRuntime> monsters, SpriteRenderer playerBody, Transform mapRoot, int stageId,
             BossRuntime boss, bool bossActive, TextMesh bossLabel, SpriteRenderer bossBody, PlayerRuntime player,
-            PreviewFollowCamera camera, GameAudio audio, PreviewBossDriver bossDriver)
+            PreviewFollowCamera camera, GameAudio audio, PreviewBossDriver bossDriver, HitFeedbackSet hitFeedback)
         {
+            _hitFeedback = hitFeedback ?? throw new ArgumentNullException(nameof(hitFeedback));
             _monsters = monsters ?? throw new ArgumentNullException(nameof(monsters));
             _playerBody = playerBody != null ? playerBody : throw new ArgumentNullException(nameof(playerBody));
             _boss = boss != null && boss.Actor != null ? boss : throw new ArgumentException("초기화된 보스를 연결해 주세요.", nameof(boss));
@@ -63,7 +65,7 @@ namespace HumanGhost.Gameplay.Preview
                 {
                     _bossView = null;
                     if (view == null) return;
-                    view.ConnectCamera(null); view.ConnectWalkStep(null); view.ConnectWarningGeometry(null, null);
+                    view.ConnectCamera(null, null); view.ConnectWalkStep(null); view.ConnectWarningGeometry(null, null);
                 });
                 ConnectBossPhaseView(scope, view);
                 _bossView = view;
@@ -80,7 +82,7 @@ namespace HumanGhost.Gameplay.Preview
             BossRuntime boss = _boss;
             PreviewBossDriver driver = _bossDriver;
             GameAudio audio = _audio;
-            view.ConnectCamera(_camera);
+            view.ConnectCamera(_camera, _hitFeedback);
             view.ConnectWalkStep(scope.Guard(() => audio?.PlayEffect("BOSS_2_WALK")));
             view.ConnectWarningGeometry(
                 () => driver != null ? driver.WarningOriginX : boss.ToWorld(boss.Position.X),

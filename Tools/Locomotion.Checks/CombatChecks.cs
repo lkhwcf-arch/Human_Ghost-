@@ -149,9 +149,14 @@ internal static class CombatChecks
 
         var target = Boss(); target.ReceiveHit(1,120);
         var executor = Actor();
+        // 해체 거리·무적·체세 회복은 PlayerAction 값입니다(12/30 코드·Inspector 값에서 이전). 3000ms = 해체 동작 내내 무적인 현재 값.
+        executor.ConfigureActions(new PlayerAction(2101, definition.ID, 300, 30, 1000, 200, 30, 100, 300, 175, 3000, true));
+        Check(executor.ExecutionRange == 175 && executor.RestoresPoiseAfterExecution, "해체 거리·체세 회복 정책은 행동 데이터 값");
         Check(!executor.TryExecute(target,false) && target.IsExposed, "거리 조건은 호출자가 명시");
         Check(executor.TryExecute(target,true) && executor.IsInvulnerable && target.IsInvulnerable, "해체 중 양쪽 무적");
         Check(!target.ReceiveHit(5,5) && !executor.ReceiveHit(5), "해체 연출 중 일반 피격 거부");
+        executor.Tick(2999); Check(executor.IsInvulnerable, "해체 무적 끝 직전(2999ms)까지 무적");
+        executor.Tick(1); Check(!executor.IsInvulnerable && executor.CurrentState == StateKey.Execute, "해체 무적 시간(3000ms)이 지나면 해체 중에도 피격 허용");
         executor.Tick(int.MaxValue); target.Tick(int.MaxValue);
         Check(target.Health==419 && target.IsInvulnerable, "연출 완료 신호 없이 해체 자동 완료하지 않음");
         Check(executor.CompleteExecution(true) && target.Health==344 && target.Poise==120, "최대HP18% 정수 피해와 명시적 회복");

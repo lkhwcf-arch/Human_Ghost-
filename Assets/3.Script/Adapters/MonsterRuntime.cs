@@ -26,6 +26,9 @@ namespace HumanGhost.Gameplay.Adapters
         public bool FreezeForEditorTest { get; set; }
 #endif
         public event Action<Monster> Initialized;
+        // 패턴을 만든 MonsterSkill 행입니다. 표시 어댑터가 예고 길이·높이 던지기 값을 읽습니다. 초기화 때 만들고 이 개체가 끝날 때까지 바꾸지 않습니다.
+        private readonly System.Collections.Generic.Dictionary<MonsterPattern, MonsterSkill> _skills = new System.Collections.Generic.Dictionary<MonsterPattern, MonsterSkill>();
+        public MonsterSkill SkillOf(MonsterPattern pattern) => pattern != null && _skills.TryGetValue(pattern, out MonsterSkill row) ? row : null;
 
         public void Initialize(IReadOnlyDataCatalog catalog, bool keepHealth = false)
         {
@@ -47,10 +50,18 @@ namespace HumanGhost.Gameplay.Adapters
                 }
             if (aggro == null) throw new InvalidOperationException($"몬스터 {definition.ID}의 MonsterAggro 설정이 없습니다.");
             // 패턴은 MonsterSkill의 이 몬스터 행을 StateID 순서(Attack1 → Attack2 → Attack3)로 씁니다(11/19 패턴 설정 파일에서 이전).
-            MonsterPattern[] patterns = catalog.GetTable<MonsterSkill>().All.Where(row => row.MonsterID == definition.ID).OrderBy(row => row.StateID)
-                .Select(row => new MonsterPattern((StateKey)row.StateID, row.Range, new AttackSpec(row.Windup, row.Active, row.Recovery, 0, row.ExtraDamage, 0, 0),
-                    row.BindTime, row.BindPresses, row.ChargeSpeed, row.WallStun, row.MinRange, row.Projectile, row.Lob, row.RetreatDistance, row.Cooldown))
-                .ToArray();
+            MonsterSkill[] rows = catalog.GetTable<MonsterSkill>().All.Where(row => row.MonsterID == definition.ID).OrderBy(row => row.StateID).ToArray();
+            var patterns = new MonsterPattern[rows.Length];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                MonsterSkill row = rows[i];
+                // 투척·높이 던지기가 아니면 0인지는 배포 도구가 검사합니다. 높이 던지기의 착지 판정 크기는 1 이상이어야 맞힐 수 있습니다.
+                if (row.Lob && (row.LobHitHalfWidth <= 0 || row.LobHitHeight <= 0))
+                    throw new InvalidOperationException($"몬스터 패턴 {row.ID}의 높이 던지기 LobHitHalfWidth·LobHitHeight를 1 이상으로 설정하세요.");
+                patterns[i] = new MonsterPattern((StateKey)row.StateID, row.Range, new AttackSpec(row.Windup, row.Active, row.Recovery, 0, row.ExtraDamage, 0, 0),
+                    row.BindTime, row.BindPresses, row.ChargeSpeed, row.WallStun, row.MinRange, row.Projectile, row.Lob, row.RetreatDistance, row.Cooldown);
+                _skills.Add(patterns[i], row);
+            }
             Actor = new MonsterActor(definition, patterns, definition.HitStun, definition.CritHitStun, _random.Next, keepHealth, aggro);
             HitRandom = _hitRandom.Next;
             Aggro = aggro;

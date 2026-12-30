@@ -9,6 +9,7 @@ namespace HumanGhost.Gameplay.Preview
     // 패링·타격·해체·피격 연출과 전투 소리 연결을 소유합니다. 확정된 결과만 표시하고 코어 명령을 다시 부르지 않습니다.
     internal sealed class CombatFeedbackInstaller : IDisposable
     {
+        private readonly HitFeedbackSet _hitFeedback;
         private readonly GameSpeedController _speed;
         private readonly PreviewFollowCamera _camera;
         private readonly GameAudio _audio;
@@ -28,12 +29,13 @@ namespace HumanGhost.Gameplay.Preview
 
         // 연출 객체(속도·카메라·소리·이펙트 원본·발소리 그림·보스 드라이버)는 없을 수 있습니다. 드라이버 i는 monsters[i]로 만든 것이어야 합니다.
         // playerAudio: 플레이어 소유의 소리 수신 부품(애니메이션 이벤트 수신자). 이 설치자는 연결·해제만 하고 만들거나 지우지 않습니다.
-        // audio가 있으면 필수입니다.
-        public CombatFeedbackInstaller(GameSpeedController speed, PreviewFollowCamera camera, GameAudio audio,
+        // audio가 있으면 필수입니다. hitFeedback(타격감 표)은 필수입니다.
+        public CombatFeedbackInstaller(HitFeedbackSet hitFeedback, GameSpeedController speed, PreviewFollowCamera camera, GameAudio audio,
             SpriteClipEffect hitImpactPrefab, SpriteClipEffect parryImpactPrefab, SpriteClipEffect rollDustPrefab,
             PlayerRuntime player, SpriteRenderer playerBody, PreviewPlayerSprite playerSprite, PlayerAnimationAudio playerAudio, BossRuntime boss,
             IReadOnlyList<MonsterRuntime> monsters, IReadOnlyList<PreviewMonsterDriver> monsterDrivers, PreviewBossDriver bossDriver)
         {
+            _hitFeedback = hitFeedback ?? throw new ArgumentNullException(nameof(hitFeedback));
             if (audio != null && playerAudio == null) throw new ArgumentNullException(nameof(playerAudio), "소리를 연결하려면 플레이어 소리 수신 부품이 필요합니다.");
             _playerAudioReceiver = playerAudio;
             _player = player != null && player.Actor != null ? player : throw new ArgumentException("초기화된 플레이어를 연결해 주세요.", nameof(player));
@@ -58,10 +60,10 @@ namespace HumanGhost.Gameplay.Preview
         private void Connect(SubscriptionScope scope)
         {
             PlayerActor actor = _player.Actor;
-            var feedback = new PreviewCombatFeedback(_speed, _camera, _audio, _hitImpactPrefab);
+            var feedback = new PreviewCombatFeedback(_hitFeedback, _speed, _camera, _audio, _hitImpactPrefab);
             scope.Add(() => { _feedback = null; feedback.Dispose(); });
             _feedback = feedback;
-            var parry = new PreviewParryFeedback(_speed, _camera, _audio, _parryImpactPrefab);
+            var parry = new PreviewParryFeedback(_hitFeedback, _speed, _camera, _audio, _parryImpactPrefab);
             scope.Add(() => { _parryFeedback = null; parry.Dispose(); });
             _parryFeedback = parry;
 

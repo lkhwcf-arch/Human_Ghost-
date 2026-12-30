@@ -19,7 +19,9 @@ namespace HumanGhost.Data.Definitions
         public int SlowTime { get; }
         public int SlowRate { get; }
         public bool Parryable { get; }
-        public BossSkillHit(int id, int bossSkillID, int windup, int active, int recovery, int extraDamage, int range, int height, int damageGroup, bool radial, int knockbackDistance, int knockbackTime, int downTime, int slowTime, int slowRate, bool parryable)
+        // 이 타격의 공격 예고 번쩍임 길이(ms, 0 = 없음, 12/30 코드 계산식에서 이전)입니다.
+        public int WarnPulse { get; }
+        public BossSkillHit(int id, int bossSkillID, int windup, int active, int recovery, int extraDamage, int range, int height, int damageGroup, bool radial, int knockbackDistance, int knockbackTime, int downTime, int slowTime, int slowRate, bool parryable, int warnPulse)
         {
             ID = id;
             BossSkillID = bossSkillID;
@@ -37,6 +39,7 @@ namespace HumanGhost.Data.Definitions
             SlowTime = slowTime;
             SlowRate = slowRate;
             Parryable = parryable;
+            WarnPulse = warnPulse;
         }
     }
 }

@@ -24,12 +24,9 @@ namespace HumanGhost.Gameplay.Preview
         // [정수화 미적용 이유] 정수 좌표(IntegerPosition)와 Unity 월드 좌표를 오가는 변환 계수(Inspector 타일당 화면 거리)입니다. 좌표 상태는 정수입니다.
         [Header("임시 표시 설정 (운영 수치 아님)")]
         [SerializeField, InspectorName("타일당 화면 거리"), Min(0.01f)] private float _worldUnitsPerTile = 1f;
-        [SerializeField, InspectorName("임시 점프 시간 (ms)"), Min(1)] private int _jumpMilliseconds = 800;
         [SerializeField, InspectorName("화면 이동 한계 (좌우, tile_x100)"), Min(100)] private int _stageHalfWidthUnits = 900;
-        [SerializeField, InspectorName("임시 해체 거리 (tile_x100)"), Min(0)] private int _executionRangeUnits = 175;
         [SerializeField, InspectorName("시작 시 스태미나 최대로")] private bool _startWithFullStamina = true;
         [SerializeField, InspectorName("시작 스태미나"), Min(0)] private int _initialStamina = 0;
-        [SerializeField, InspectorName("해체 확인 후 체세 회복")] private bool _restorePoiseAfterPreviewExecution = true;
         [SerializeField, InspectorName("플레이어 체력 표시 연결")] private HealthDisplayHost _healthDisplay = null;
         [SerializeField, InspectorName("체력 표시 프리팹 목록")] private HealthDisplayPrefabs _healthPrefabs = null;
         [SerializeField, InspectorName("체력 표시 앵커 묶음")] private Transform _healthAnchorRoot = null;
@@ -102,7 +99,6 @@ namespace HumanGhost.Gameplay.Preview
         private int? _normalMusic, _battleMusic;
         private int _lastHealth;
         private bool _bossHitThisFrame;
-        private const int _combatHoldMilliseconds = 3000;
         // 맵 좌우 벽 두께(tile_x100)입니다. 보스 이동 한계와 카메라 추적 범위가 같은 기준으로 벽 안쪽 면을 씁니다.
         private const int _mapWallThicknessUnits = 100;
         // 카메라 최저 높이를 맵 기준점 위로 올리는 보정(tile_x100)입니다. 카메라 표시에만 씁니다.
@@ -287,7 +283,7 @@ namespace HumanGhost.Gameplay.Preview
                 _actor = _player.Actor;
                 _actor.ApplyLevel(_progress.Rewards.CurrentLevel);
                 if (_motion == null) _motion = new PreviewPlayerMotion(_player, _groundY, _useMapCollision, _playerHalfSize, GetMarkers(),
-                    _actor.Definition.JumpHeight, _jumpMilliseconds,
+                    _actor.Definition.JumpHeight, _actor.Definition.JumpTime,
                     key => _combatFeedback?.PlayPlayerSound(key), _stageRoles.IsBoss(_stageId) ? _stage?.MapRoot : null);
                 _input.SetModalBlocked(_modalBlocked);
                 // 1) 입력: 이동·구르기를 먼저 구독해 전투 연출(구르기 먼지)보다 앞서 실행되게 합니다.
@@ -319,7 +315,9 @@ namespace HumanGhost.Gameplay.Preview
                     playerAudio = _player.GetComponent<PlayerAnimationAudio>();
                     if (playerAudio == null) playerAudio = _player.gameObject.AddComponent<PlayerAnimationAudio>();
                 }
-                var combatFeedback = new CombatFeedbackInstaller(_speed, _followCamera, _audio, _hitImpactPrefab, _parryImpactPrefab, _rollDustPrefab,
+                // 타격감 수치는 HitFeedback 표입니다(12/30 코드 상수에서 이전). 전투 연출·보스 표시가 같은 객체를 빌려 씁니다.
+                var hitFeedback = new HitFeedbackSet(catalog.GetTable<HitFeedback>().All, _worldUnitsPerTile);
+                var combatFeedback = new CombatFeedbackInstaller(hitFeedback, _speed, _followCamera, _audio, _hitImpactPrefab, _parryImpactPrefab, _rollDustPrefab,
                     _player, _playerBody, _playerSprite, playerAudio, _boss, _monsters, _monsterDrivers, _bossDriver);
                 combatFeedback.Install();
                 _combatFeedback = combatFeedback;
@@ -346,7 +344,7 @@ namespace HumanGhost.Gameplay.Preview
                 ApplyWalkableSpans();
                 // 4) 적 표시: 필드 그림·월드 안내까지 MapRoot에 붙은 뒤 막대 순서를 정합니다(같은 호출 안이라 첫 프레임 전입니다).
                 var enemyView = new EnemyViewInstaller(_monsters, _playerBody, _stage?.MapRoot, _stageId, _boss, _bossActive, _bossLabel, _bossBody,
-                    _player, _followCamera, _audio, _bossDriver);
+                    _player, _followCamera, _audio, _bossDriver, hitFeedback);
                 enemyView.Install();
                 _enemyView = enemyView;
                 enemyView.Refresh();
@@ -879,7 +877,7 @@ namespace HumanGhost.Gameplay.Preview
             if (candidate == null || !candidate.isActiveAndEnabled || actor == null || !actor.IsExposed) return;
             IntegerPosition own = _player.Position, position = candidate.Position;
             if (_actor.Facing > 0 ? position.X < own.X : position.X > own.X) return;
-            if (!IntegerDistance.TryWithinRadius(position, own, IntegerPosition.FromData(CombatTuning.Get(CombatTuning.Field.ExecutionRange, _executionRangeUnits)), out var distance)
+            if (!IntegerDistance.TryWithinRadius(position, own, IntegerPosition.FromData(CombatTuning.Get(CombatTuning.Field.ExecutionRange, _actor.ExecutionRange)), out var distance)
                 || nearest.HasValue && distance.CompareTo(nearest.Value) >= 0) return;
             SpriteRenderer body = candidate.GetComponentInChildren<SpriteRenderer>(true);
             if (body == null || body.bounds.min.y > _playerBody.bounds.max.y || body.bounds.max.y < _playerBody.bounds.min.y) return;
@@ -918,7 +916,8 @@ namespace HumanGhost.Gameplay.Preview
             Stage stage = catalog.GetTable<Stage>().Get(_stageId);
             _normalMusic = stage.BGM_Normal; _battleMusic = stage.BGM_Battle;
             StartStageAmbience();
-            _combat = new CombatPresence(_combatHoldMilliseconds);
+            // 마지막 교전 뒤 전투 상태 유지 시간은 맵의 Stage.BattleHoldTime(12/30 코드 상수에서 이전)입니다.
+            _combat = new CombatPresence(stage.BattleHoldTime);
             PlayStageMusic();
             _lastHealth = _actor.Health;
             if (_bossDriver != null)
@@ -1225,7 +1224,7 @@ namespace HumanGhost.Gameplay.Preview
             { _actor.CancelExecution(); _executingRuntime = null; return; }
             _executionRemainingMilliseconds -= milliseconds;
             if (_executionRemainingMilliseconds <= 0)
-            { _actor.CompleteExecution(_restorePoiseAfterPreviewExecution); _executingRuntime = null; }
+            { _actor.CompleteExecution(_actor.RestoresPoiseAfterExecution); _executingRuntime = null; }
         }
 
         private void RefreshLabels()

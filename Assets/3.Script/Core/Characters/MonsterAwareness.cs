@@ -7,8 +7,6 @@ namespace HumanGhost.Gameplay
     public sealed class MonsterAwareness
     {
         private readonly MonsterAggro _definition;
-        // 원본 규칙의 바로 위·아래 띠: 가로 반 칸(tile_x100)입니다.
-        private const int _verticalStripHalfWidth = 50;
         private int _distance, _height, _spawnDistance, _outside, _reacquire;
         private int _horizontalOffset, _heightOffset, _facing;
         private bool _playerAlive, _targetEligible;
@@ -20,7 +18,7 @@ namespace HumanGhost.Gameplay
             _definition = definition ?? throw new ArgumentNullException(nameof(definition));
             if (definition.LoseRange < 0 || definition.LoseHeight < 0 || definition.LoseTime < 0 ||
                 definition.SameLevelHeight < 0 || definition.SameLevelHeight > definition.LoseHeight ||
-                definition.LeashRange <= 0 || definition.ReacquireDelay < 0)
+                definition.LeashRange <= 0 || definition.ReacquireDelay < 0 || definition.VerticalHalfWidth < 0)
                 throw new ArgumentException("몬스터 인식·해제·복귀 수치를 확인하세요.", nameof(definition));
             foreach (int range in new[] { definition.FrontRange, definition.BackRange, definition.FrontUpRange,
                 definition.BackUpRange, definition.FrontDownRange, definition.BackDownRange })
@@ -84,7 +82,8 @@ namespace HumanGhost.Gameplay
                 return range > 0 && _distance <= range;
             }
             bool above = _heightOffset > 0;
-            if (_distance <= _verticalStripHalfWidth)
+            // 바로 위·아래 띠의 절반 폭(tile_x100)은 MonsterAggro.VerticalHalfWidth입니다(12/30 코드 상수에서 이전).
+            if (_distance <= _definition.VerticalHalfWidth)
             {
                 int range = above ? _definition.UpRange : _definition.DownRange;
                 return range > 0 && _height <= range;

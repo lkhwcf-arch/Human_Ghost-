@@ -24,7 +24,9 @@ namespace HumanGhost.Data.Definitions
         // 발판에서 떨어진 직후 점프 허용 시간, 착지 직전 점프 입력 기억 시간(ms, 11/19 코드 상수에서 이전)입니다.
         public int CoyoteTime { get; }
         public int JumpBufferTime { get; }
-        public Player(UnitStat common, int id, int unitID, int staminaMax, int staminaRegen, int staminaRegenDelay, int rollDistance, int rollTime, int rollIFrame, int rollStamina, int jumpHeight, int hitStunTime, int hitIFrame, int critHitStunTime, int landFallHeight, int landTime, bool hangAuto, int inputBuffer, int startWeapon, int coyoteTime, int jumpBufferTime)
+        // 점프 한 번의 체공 시간(ms, 12/30 Inspector 값에서 이전)입니다. 정점은 절반 시점입니다.
+        public int JumpTime { get; }
+        public Player(UnitStat common, int id, int unitID, int staminaMax, int staminaRegen, int staminaRegenDelay, int rollDistance, int rollTime, int rollIFrame, int rollStamina, int jumpHeight, int hitStunTime, int hitIFrame, int critHitStunTime, int landFallHeight, int landTime, bool hangAuto, int inputBuffer, int startWeapon, int coyoteTime, int jumpBufferTime, int jumpTime)
             : base(common.HP, common.ATK, common.DEF, common.Dodge, common.Crit, common.CritDamage, common.Poise, common.MoveSpeed, common.ArmorPen)
         {
             ID = id;
@@ -47,6 +49,7 @@ namespace HumanGhost.Data.Definitions
             StartWeapon = startWeapon;
             CoyoteTime = coyoteTime;
             JumpBufferTime = jumpBufferTime;
+            JumpTime = jumpTime;
         }
     }
 }

@@ -22,8 +22,15 @@ namespace HumanGhost.Data.Definitions
         public bool Lob { get; }
         public int RetreatDistance { get; }
         public int Cooldown { get; }
+        // 공격 예고 번쩍임 길이(ms, 0 = 없음), 투척 궤적 높이(tile_x100, 투척이 아니면 0), 높이 던지기 착지 판정(Lob이 아니면 0)입니다(12/30 코드 상수에서 이전).
+        public int WarnPulse { get; }
+        public int ThrowArc { get; }
+        public int LobLandTime { get; }
+        public int LobHitHalfWidth { get; }
+        public int LobHitHeight { get; }
         public MonsterSkill(int id, int monsterID, int stateID, int effectID, int range = 0, int minRange = 0, int windup = 0, int active = 0, int recovery = 0, int extraDamage = 0,
-            int bindTime = 0, int bindPresses = 0, int chargeSpeed = 0, int wallStun = 0, bool projectile = false, bool lob = false, int retreatDistance = 0, int cooldown = 0)
+            int bindTime = 0, int bindPresses = 0, int chargeSpeed = 0, int wallStun = 0, bool projectile = false, bool lob = false, int retreatDistance = 0, int cooldown = 0,
+            int warnPulse = 0, int throwArc = 0, int lobLandTime = 0, int lobHitHalfWidth = 0, int lobHitHeight = 0)
         {
             ID = id;
             MonsterID = monsterID;
@@ -43,6 +50,11 @@ namespace HumanGhost.Data.Definitions
             Lob = lob;
             RetreatDistance = retreatDistance;
             Cooldown = cooldown;
+            WarnPulse = warnPulse;
+            ThrowArc = throwArc;
+            LobLandTime = lobLandTime;
+            LobHitHalfWidth = lobHitHalfWidth;
+            LobHitHeight = lobHitHeight;
         }
     }
 }

@@ -25,7 +25,10 @@ namespace HumanGhost.Data.Definitions
         public int DeathFireDamage { get; }
         public int DeathFireHalfWidth { get; }
         public int DeathFireTick { get; }
-        public Monster(UnitStat common, int id, int unitID, int idleMin, int idleMax, int poiseRegenDelay, int poiseRegen, int exposeTime, string executeType, int executeDamage, bool superArmor, string aIType, int sightRange, int attackRange, bool contentEnabled, string effectImmunities = "", int hitStun = 0, int critHitStun = 0, int deathFireTime = 0, int deathFireDamage = 0, int deathFireHalfWidth = 0, int deathFireTick = 0)
+        // 공격 재판단 대기(ms)와 같은 층으로 보는 발 높이 차이 상한(tile_x100, 12/30 코드 상수에서 이전)입니다. MonsterActor가 1 이상·0 이상을 검사합니다.
+        public int AttackRetryTime { get; }
+        public int AttackFloorHeight { get; }
+        public Monster(UnitStat common, int id, int unitID, int idleMin, int idleMax, int poiseRegenDelay, int poiseRegen, int exposeTime, string executeType, int executeDamage, bool superArmor, string aIType, int sightRange, int attackRange, bool contentEnabled, string effectImmunities = "", int hitStun = 0, int critHitStun = 0, int deathFireTime = 0, int deathFireDamage = 0, int deathFireHalfWidth = 0, int deathFireTick = 0, int attackRetryTime = 0, int attackFloorHeight = 0)
             : base(common.HP, common.ATK, common.DEF, common.Dodge, common.Crit, common.CritDamage, common.Poise, common.MoveSpeed, common.ArmorPen)
         {
             ID = id;
@@ -49,6 +52,8 @@ namespace HumanGhost.Data.Definitions
             DeathFireDamage = deathFireDamage;
             DeathFireHalfWidth = deathFireHalfWidth;
             DeathFireTick = deathFireTick;
+            AttackRetryTime = attackRetryTime;
+            AttackFloorHeight = attackFloorHeight;
         }
     }
 }

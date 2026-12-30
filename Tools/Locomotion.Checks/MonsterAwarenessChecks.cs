@@ -8,7 +8,7 @@ internal static class MonsterAwarenessChecks
     private static MonsterAggro Rules(int front = 500, int back = 100, int up = 100, int down = 0,
         int frontUp = 200, int backUp = 100, int frontDown = 100, int backDown = 100, int sameLevel = 10)
         => new MonsterAggro(1, 1, front, back, up, down, frontUp, backUp, frontDown, backDown,
-            1100, 600, 2000, 1200, 1000, sameLevel);
+            1100, 600, 2000, 1200, 1000, sameLevel, 500, 50);
 
     public static void Run(Action<bool, string> check)
     {
@@ -70,7 +70,7 @@ internal static class MonsterAwarenessChecks
 
         var common = new UnitStat(1002, 0, "AwarenessFixture", null, 100, 15, 0, 0, 0, 0, 24, 200, 0);
         // 기존 SightRange=0이어도 주입한 8방향 표로 인식해야 합니다.
-        var definition = new Monster(common, 1, 1002, 0, 0, 0, 0, 1000, "KILL", 0, false, "HUSUGWI", 0, 100, true);
+        var definition = new Monster(common, 1, 1002, 0, 0, 0, 0, 1000, "KILL", 0, false, "HUSUGWI", 0, 100, true, attackRetryTime: 250, attackFloorHeight: 50);
         MonsterActor Enemy() => new MonsterActor(definition,
             new[] {new MonsterPattern(StateKey.Attack1, 100, new AttackSpec(100, 100, 100, 0, 0, 0, 0))},
             300, 500, (min, max) => min, keepHealth: false, aggro: rules);

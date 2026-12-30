@@ -36,6 +36,7 @@ namespace HumanGhost.Data.Infrastructure
             await loader.LoadCsvAsync<FieldObjectPlacement>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<GateConfig>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<HealthDisplayConfig>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<HitFeedback>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<ItemDeco>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<ItemSlot>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Language>(catalog, row => row.ID, token);
@@ -45,6 +46,7 @@ namespace HumanGhost.Data.Infrastructure
             await loader.LoadCsvAsync<MonsterSkill>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Npc>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<PlayerAction>(catalog, row => row.ID, token);
+            await loader.LoadCsvAsync<PlayerAttack>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<PlayerLevel>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<Popup>(catalog, row => row.ID, token);
             await loader.LoadCsvAsync<PresentationColor>(catalog, row => row.ID, token);

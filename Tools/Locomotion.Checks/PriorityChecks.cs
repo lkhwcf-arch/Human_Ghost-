@@ -11,7 +11,7 @@ internal static class PriorityChecks
         PlayerActor Actor(int stamina = 100, bool grounded = true)
         {
             var actor = new PlayerActor(definition, specs, grounded, stamina);
-            actor.ConfigureActions(new PlayerAction(2101, definition.ID, 300, 30, 1000, 200, 30, 100, 300));
+            actor.ConfigureActions(new PlayerAction(2101, definition.ID, 300, 30, 1000, 200, 30, 100, 300, 175, 3000, true));
             return actor;
         }
         var player = Actor(); player.SetMove(1);
@@ -39,7 +39,7 @@ internal static class PriorityChecks
         check(!cancel.TryParry(), "평타 판정 중 캔슬 금지"); cancel.Tick(1);
         check(cancel.TryParry() && !cancel.IsAttackActive, "1~3타 입력 창 패링 캔슬");
 
-        var standalone = new PlayerParry(new PlayerAction(2101,definition.ID,300,30,1000,200,30,100,0));
+        var standalone = new PlayerParry(new PlayerAction(2101,definition.ID,300,30,1000,200,30,100,0,175,3000,true));
         check(standalone.TryBegin() && !standalone.TryBegin() && standalone.Tick(700) == 500 && !standalone.IsActive,
             "독립 모듈·교체 설정 없이 시간 초과분 반환");
         var noParry = new PlayerActor(definition,specs,true,100);
@@ -52,7 +52,7 @@ internal static class PriorityChecks
         check(heal.TryUseHerb() && !heal.TryParry(), "약초 중 패링 차단");
 
         var common = new UnitStat(1002,0,"ParryFixture",null,100,15,0,0,0,0,0,200,0);
-        var monster = new Monster(common,3002,1002,0,0,0,0,1000,"DAMAGE",0,true,"JIGEGWI",800,600,true);
+        var monster = new Monster(common,3002,1002,0,0,0,0,1000,"DAMAGE",0,true,"JIGEGWI",800,600,true,attackRetryTime:250,attackFloorHeight:50);
         MonsterActor Enemy(bool charge = false, bool projectile = false, bool grab = false)
             => new MonsterActor(monster,new[]{new MonsterPattern(StateKey.Attack2,600,
                 new AttackSpec(1,500,100,0,0,0,0),bindTime:grab?1000:0,bindPresses:grab?3:0,

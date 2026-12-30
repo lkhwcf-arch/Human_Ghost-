@@ -22,7 +22,12 @@ namespace HumanGhost.Data.Definitions
         // R4.2의 분류 정의입니다. 실행 연결은 전투 개선 뒤에 진행합니다.
         public string Kind { get; }
         public string Category { get; }
-        public Skill(int id, int textID, int weaponID, int stateID, int damage, int poiseDamage, int cooldown, string unlockType, string effect, bool contentEnabled, int unlockConditionType, int unlockTargetID, int unlockRequiredValue, int? firstNoticeTextID = null, string noticeIcon = "", string kind = "ACTIVE", string category = "DAMAGE")
+        // 스킬 동작의 준비·판정·후딜(ms)과 동작 중 앞으로 나아가는 거리(tile_x100, 12/30 설정 에셋에서 이전)입니다.
+        public int Windup { get; }
+        public int Active { get; }
+        public int Recovery { get; }
+        public int Distance { get; }
+        public Skill(int id, int textID, int weaponID, int stateID, int damage, int poiseDamage, int cooldown, string unlockType, string effect, bool contentEnabled, int unlockConditionType, int unlockTargetID, int unlockRequiredValue, int? firstNoticeTextID = null, string noticeIcon = "", string kind = "ACTIVE", string category = "DAMAGE", int windup = 0, int active = 0, int recovery = 0, int distance = 0)
         {
             ID = id;
             TextID = textID;
@@ -41,6 +46,10 @@ namespace HumanGhost.Data.Definitions
             NoticeIcon = noticeIcon ?? "";
             Kind = kind;
             Category = category;
+            Windup = windup;
+            Active = active;
+            Recovery = recovery;
+            Distance = distance;
         }
     }
 }

@@ -1,0 +1,6 @@
+ID,PlayerID,Step,Air,Windup,Active,Recovery,ComboWindow,ExtraDamage,PoiseDamage,StaminaCost
+2201,2001,1,N,88,59,183,147,0,8,10
+2202,2001,2,N,88,59,183,147,0,8,10
+2203,2001,3,N,88,59,183,147,0,8,10
+2204,2001,4,N,157,79,314,0,10,16,10
+2205,2001,1,Y,100,80,200,0,-2,8,10

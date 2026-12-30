@@ -21,7 +21,9 @@ namespace HumanGhost.Data.Definitions
         public string Role { get; }
         // 실내 공간(11/20, 장부방)입니다. Y면 배경 시차를 쓰지 않습니다(PreviewParallax).
         public bool Interior { get; }
-        public Stage(int id, int textID, int order, int? nextStage, int? bGM_Normal, int? bGM_Battle, string spawnFile, bool active, bool contentEnabled, int unlockConditionType, int unlockTargetID, int unlockRequiredValue, int? ambienceSoundID = null, string role = "FIELD", bool interior = false)
+        // 마지막 교전 뒤 전투 상태·전투 배경음을 유지하는 시간(ms, 12/30 코드 상수에서 이전)입니다. 1 이상이어야 합니다.
+        public int BattleHoldTime { get; }
+        public Stage(int id, int textID, int order, int? nextStage, int? bGM_Normal, int? bGM_Battle, string spawnFile, bool active, bool contentEnabled, int unlockConditionType, int unlockTargetID, int unlockRequiredValue, int? ambienceSoundID = null, string role = "FIELD", bool interior = false, int battleHoldTime = 0)
         {
             ID = id;
             TextID = textID;
@@ -38,6 +40,7 @@ namespace HumanGhost.Data.Definitions
             AmbienceSoundID = ambienceSoundID;
             Role = role ?? "";
             Interior = interior;
+            BattleHoldTime = battleHoldTime;
         }
     }
 }

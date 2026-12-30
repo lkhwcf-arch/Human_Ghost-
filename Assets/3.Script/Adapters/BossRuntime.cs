@@ -14,6 +14,8 @@ namespace HumanGhost.Gameplay.Adapters
         [SerializeField] private int _phase = 0;
         // 패턴 시작 효과음 키(BossSkill.SoundKey)입니다. 패턴 객체로 찾습니다.
         private readonly Dictionary<BossPattern, string> _sounds = new Dictionary<BossPattern, string>();
+        // 패턴별 타격 순서의 예고 번쩍임 길이(ms, BossSkillHit.WarnPulse, 12/30 코드 계산식에서 이전)입니다. 초기화 때 만들고 바꾸지 않습니다.
+        private readonly Dictionary<BossPattern, int[]> _warnPulses = new Dictionary<BossPattern, int[]>();
         private MillisecondClock _clock;
         public int TransitionMilliseconds { get; private set; }
         private System.Random _waitRandom;
@@ -37,8 +39,13 @@ namespace HumanGhost.Gameplay.Adapters
             BossSkill[] skills = catalog.GetTable<BossSkill>().All.Where(row => row.BossID == definition.ID).OrderBy(row => row.ID).ToArray();
             BossPattern[] patterns = skills.Length == 0 ? null : skills.Select(skill => CreatePattern(skill, hitRows.Where(hit => hit.BossSkillID == skill.ID).ToArray())).ToArray();
             foreach (BossState state in definition.States) ValidatePhaseTiming(state, patterns);
-            _sounds.Clear();
-            for (int i = 0; patterns != null && i < patterns.Length; i++) _sounds.Add(patterns[i], skills[i].SoundKey);
+            _sounds.Clear(); _warnPulses.Clear();
+            for (int i = 0; patterns != null && i < patterns.Length; i++)
+            {
+                _sounds.Add(patterns[i], skills[i].SoundKey);
+                int skillId = skills[i].ID;
+                _warnPulses.Add(patterns[i], hitRows.Where(hit => hit.BossSkillID == skillId).Select(hit => hit.WarnPulse).ToArray());
+            }
             bool transition = patterns != null && Array.Exists(patterns, p => p.Kind != BossPatternKind.Legacy);
             var actor = new BossPoise(definition, phase, transition);
             if (patterns != null)
@@ -54,6 +61,9 @@ namespace HumanGhost.Gameplay.Adapters
 
         // 패턴 시작 효과음 키입니다. 데이터가 비웠으면 빈 문자열입니다.
         public string SoundKeyOf(BossPattern pattern) => pattern != null && _sounds.TryGetValue(pattern, out string key) ? key : "";
+        // 타격 hitIndex의 예고 번쩍임 길이(ms)입니다. 이 보스의 패턴이 아니면 0(예고 없음)입니다.
+        public int WarnPulseOf(BossPattern pattern, int hitIndex) =>
+            pattern != null && _warnPulses.TryGetValue(pattern, out int[] pulses) && hitIndex >= 0 && hitIndex < pulses.Length ? pulses[hitIndex] : 0;
 
         // BossSkill 한 행과 그 타격 행들로 패턴을 만듭니다. 종류·페이즈·돌진·사슬 조합 검증은 BossPattern이 합니다.
         private static BossPattern CreatePattern(BossSkill skill, BossSkillHit[] hits)

@@ -40,11 +40,10 @@ namespace HumanGhost.Gameplay
         // 어댑터가 공급하며, 물러서기 외 조건(쿨타임·층·거리)이 모두 맞을 때만 호출해 매 프레임 물리 조회를 하지 않습니다. 없으면 허용합니다.
         private Func<int, bool> _retreatSpace;
         public void UseRetreatSpace(Func<int, bool> retreatSpace) => _retreatSpace = retreatSpace;
-        // 같은 층으로 보는 발 높이 차이(tile_x100) 상한입니다.
-        private const int _sameFloorHeight = 50;
-        private const int _retryMilliseconds = 250;
-        private const int _firstAttackDelay = 500;
-        private int _firstAttackRemaining = _firstAttackDelay;
+        // 같은 층으로 보는 발 높이 차이(tile_x100) 상한·공격 재판단 대기(ms)는 Monster, 첫 공격 대기(ms)는 MonsterAggro 값입니다(12/30 코드 상수에서 이전).
+        // 인식 설정이 없으면 첫 공격 대기를 쓰지 않습니다(0).
+        private readonly int _firstAttackDelay;
+        private int _firstAttackRemaining;
         private Func<bool> _canStartAttack;
         public void UseAttackAvailability(Func<bool> canStart) => _canStartAttack = canStart;
 
@@ -97,8 +96,11 @@ namespace HumanGhost.Gameplay
                 _awareness = new MonsterAwareness(aggro);
             }
             if (definition.HP <= 0 || definition.MoveSpeed < 0 || definition.SightRange < 0 || definition.AttackRange < 0 ||
-                definition.IdleMin < 0 || definition.IdleMax < definition.IdleMin)
+                definition.IdleMin < 0 || definition.IdleMax < definition.IdleMin || definition.AttackRetryTime <= 0 || definition.AttackFloorHeight < 0 ||
+                (aggro != null && aggro.FirstAttackDelay < 0))
                 throw new ArgumentException("일반몹 HP·속도·거리·대기 범위를 확인하세요.", nameof(definition));
+            _firstAttackDelay = aggro?.FirstAttackDelay ?? 0;
+            _firstAttackRemaining = _firstAttackDelay;
             if (definition.Poise < 0 || definition.PoiseRegenDelay < 0 || definition.PoiseRegen < 0 ||
                 (definition.Poise > 0 && (definition.ExposeTime <= 0 ||
                 (definition.ExecuteType != "KILL" && definition.ExecuteType != "DAMAGE") ||
@@ -398,7 +400,7 @@ namespace HumanGhost.Gameplay
                 return;
             }
             if (_direction != 0) Facing = _direction;
-            bool sameFloor = _targetOnReachableFloor && _height <= _sameFloorHeight;
+            bool sameFloor = _targetOnReachableFloor && _height <= Definition.AttackFloorHeight;
             if (_distance <= Definition.AttackRange)
             {
                 bool firstAttackWaiting = _awareness != null && _firstAttackRemaining > 0;
@@ -444,7 +446,7 @@ namespace HumanGhost.Gameplay
 
         private void WaitToRetry()
         {
-            _waitRemaining = _retryMilliseconds;
+            _waitRemaining = Definition.AttackRetryTime;
             States.Change(_idle);
         }
 

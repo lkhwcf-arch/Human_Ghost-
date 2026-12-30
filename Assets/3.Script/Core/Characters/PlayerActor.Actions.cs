@@ -8,6 +8,10 @@ namespace HumanGhost.Gameplay
     {
         private PlayerParry _parry;
         private bool _parryLocked;
+        // 해체 거리(tile_x100)·무적(ms)·살아남은 대상의 체세 회복 여부입니다(PlayerAction, 12/30 코드·Inspector 값에서 이전). 행동 정의가 없으면 해체하지 않습니다(거리 0).
+        private int _executeIFrame;
+        public int ExecutionRange { get; private set; }
+        public bool RestoresPoiseAfterExecution { get; private set; }
         public int Facing => _facing;
         public bool IsActionBusy => _parryLocked;
         public bool IsParrying => _parryLocked;
@@ -21,7 +25,11 @@ namespace HumanGhost.Gameplay
         {
             var parry = new PlayerParry(actions);
             if (parry.PlayerId != Definition.ID || IsActionBusy) throw new ArgumentException("플레이어 패링 연결을 확인하세요.", nameof(actions));
+            if (actions.ExecuteRange < 0 || actions.ExecuteIFrame < 0) throw new ArgumentOutOfRangeException(nameof(actions), "해체 거리·무적 시간은 0 이상이어야 합니다.");
             _parry = parry;
+            _executeIFrame = actions.ExecuteIFrame;
+            ExecutionRange = actions.ExecuteRange;
+            RestoresPoiseAfterExecution = actions.ExecuteRestorePoise;
         }
 
         public bool TryParry()

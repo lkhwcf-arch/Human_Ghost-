@@ -5,11 +5,10 @@ using UnityEngine;
 
 namespace HumanGhost.Gameplay.Preview
 {
-    // 전투 피드백(C11)입니다. 수치는 기획의 제안값이며 위치·표시는 임시입니다. 이펙트 원본이 오면 표시만 교체합니다.
+    // 전투 피드백(C11)입니다. 멈춤·느려짐·흔들림·번쩍임 수치는 HitFeedback 표(12/30 코드 상수에서 이전)이며 위치·표시는 임시입니다. 이펙트 원본이 오면 표시만 교체합니다.
     internal class PreviewCombatFeedback : System.IDisposable
     {
-        private const int _normalStop = 50, _criticalStop = 80, _criticalSlow = 200, _executeStop = 150, _bossHitStop = 50;
-        private const int _criticalSlowRate = 5000, _flashMilliseconds = 50;
+        private readonly HitFeedbackSet _hitFeedback;
         private MillisecondClock _unscaledClock;
         private struct Flash { public SpriteRenderer Target; public Color Color; public int Remaining; }
         private readonly List<Flash> _flashes = new List<Flash>();
@@ -21,8 +20,9 @@ namespace HumanGhost.Gameplay.Preview
         private readonly Dictionary<SpriteClipEffect, Stack<SpriteClipEffect>> _impactPools = new();
         private const int _maxRetainedImpacts = 16;
 
-        public PreviewCombatFeedback(GameSpeedController speed, PreviewFollowCamera camera, GameAudio audio, SpriteClipEffect hitPrefab = null)
+        public PreviewCombatFeedback(HitFeedbackSet hitFeedback, GameSpeedController speed, PreviewFollowCamera camera, GameAudio audio, SpriteClipEffect hitPrefab = null)
         {
+            _hitFeedback = hitFeedback ?? throw new System.ArgumentNullException(nameof(hitFeedback));
             _speed = speed; _camera = camera; _audio = audio; _hitPrefab = hitPrefab;
         }
 
@@ -35,15 +35,13 @@ namespace HumanGhost.Gameplay.Preview
                     _audio?.PlayEffect("SFX_MISS");
                     break;
                 case HitOutcome.Hit:
-                    _speed?.State.HitStop(_normalStop);
-                    _camera?.Shake(0.06f, 80);
-                    AddFlash(target, Color.white);
+                    _hitFeedback.Play(HitFeedbackSet.EnemyHit, _speed, _camera);
+                    AddFlash(target, Color.white, HitFeedbackSet.EnemyHit);
                     ShowImpact(target, position, direction, impactPrefab);
                     break;
                 case HitOutcome.Critical:
-                    _speed?.State.Critical(_criticalStop, _criticalSlow, _criticalSlowRate);
-                    _camera?.Shake(0.14f, 140);
-                    AddFlash(target, new Color(1f, 0.15f, 0.15f));
+                    _hitFeedback.Play(HitFeedbackSet.EnemyCrit, _speed, _camera);
+                    AddFlash(target, new Color(1f, 0.15f, 0.15f), HitFeedbackSet.EnemyCrit);
                     ShowImpact(target, position, direction, impactPrefab);
                     break;
             }
@@ -51,17 +49,15 @@ namespace HumanGhost.Gameplay.Preview
 
         public void OnExecute()
         {
+            // 해체는 진행 중인 치명타 느려짐을 끊고 해체 멈춤으로 바꿉니다.
             _speed?.State.ClearSlow();
-            _speed?.State.HitStop(_executeStop);
-            _camera?.Shake(0.25f, 250);
+            _hitFeedback.Play(HitFeedbackSet.Execute, _speed, _camera);
         }
 
         public void OnPlayerDamaged(bool byBoss, bool knockedDown = false, SpriteRenderer target = null)
         {
-            if (knockedDown) _speed?.State.Critical(_bossHitStop, _criticalSlow, _criticalSlowRate);
-            else if (byBoss) _speed?.State.HitStop(_bossHitStop);
+            _hitFeedback.Play(knockedDown ? HitFeedbackSet.PlayerKnockdown : byBoss ? HitFeedbackSet.PlayerHitBoss : HitFeedbackSet.PlayerHit, _speed, _camera);
             if (knockedDown && target != null) ShowImpact(target, target.bounds.center, 1);
-            _camera?.Shake(knockedDown ? .25f : .15f, knockedDown ? 250 : 200);
         }
 
         // 다른 표시가 색을 정한 뒤 마지막에 덮습니다.
@@ -127,9 +123,10 @@ namespace HumanGhost.Gameplay.Preview
             catch (System.Exception error) { Debug.LogException(error); if (impact != null) Object.Destroy(impact.gameObject); }
         }
 
-        private void AddFlash(SpriteRenderer target, Color color)
+        private void AddFlash(SpriteRenderer target, Color color, string key)
         {
-            if (target != null) _flashes.Add(new Flash { Target = target, Color = color, Remaining = _flashMilliseconds });
+            int milliseconds = _hitFeedback.FlashMilliseconds(key);
+            if (target != null && milliseconds > 0) _flashes.Add(new Flash { Target = target, Color = color, Remaining = milliseconds });
         }
 
         public void Dispose()

@@ -294,7 +294,6 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::HumanGhost.Gameplay.Adapters.PlayerRuntime
   _playerId: 2001
-  _combat: {fileID: 11400000, guid: d98b37c359869c24fbc47f9ac5ef6cd4, type: 2}
   _input: {fileID: 6162363012167450786}
   _knockdownAnimation: {fileID: 7400000, guid: 25b1c666af1221b45ab6ac3a7827abe4, type: 2}
 --- !u!1 &7178654705617656772

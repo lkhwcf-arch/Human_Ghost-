@@ -66,7 +66,13 @@ namespace HumanGhost.Gameplay.Preview
         private int _hitFlashMilliseconds;
         private MaterialPropertyBlock _properties;
         private Camera _cameraView;
-        public void ConnectCamera(PreviewFollowCamera camera) { _camera = camera; _cameraView = camera != null ? camera.GetComponent<Camera>() : null; }
+        // 무거운 내려찍기 착지 흔들림은 HitFeedback BOSS_SLAM 행입니다(12/30 코드 상수에서 이전). 해제 때는 둘 다 null입니다.
+        private HitFeedbackSet _hitFeedback;
+        internal void ConnectCamera(PreviewFollowCamera camera, HitFeedbackSet hitFeedback)
+        {
+            if (camera != null && hitFeedback == null) throw new System.ArgumentNullException(nameof(hitFeedback));
+            _camera = camera; _hitFeedback = hitFeedback; _cameraView = camera != null ? camera.GetComponent<Camera>() : null;
+        }
         private void Awake()
         {
             _properties = new MaterialPropertyBlock();
@@ -164,7 +170,7 @@ namespace HumanGhost.Gameplay.Preview
                 if (impact && heavy && combat.HitIndex % 2 == 0 && (_impactPattern != pattern || _impactHit != combat.HitIndex))
                 {
                     _impactPattern = pattern; _impactHit = combat.HitIndex;
-                    _camera?.Shake(.18f, 200);
+                    _hitFeedback?.Play(HitFeedbackSet.BossSlam, null, _camera);
                     _dust.transform.position = new Vector3(transform.position.x, _body.bounds.min.y + .05f, -.12f);
                 }
             }

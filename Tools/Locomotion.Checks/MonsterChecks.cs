@@ -307,6 +307,7 @@ internal static class MonsterChecks
 
         var executionVictim = H(); executionVictim.ReceiveHit(0, poiseDamage: 40);
         var executor = P(); executor.SetGrounded(false);
+        executor.ConfigureActions(new PlayerAction(2101, player.ID, 300, 30, 1000, 200, 30, 100, 300, 175, 3000, true));
         Check(!executor.TryExecute(executionVictim, true) && executionVictim.IsExposed, "공중 해체 거부");
         executor.SetGrounded(true);
         Check(!executor.TryExecute(executionVictim, false) && executionVictim.IsExposed, "거리 밖 해체 거부");
